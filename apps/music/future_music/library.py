@@ -109,6 +109,8 @@ class Library:
         row = self.db.execute("SELECT COALESCE(MAX(pos), -1) FROM items WHERE playlist=?", (pid,)).fetchone()
         pos = row[0] + 1
         for t in tracks:
+            if t.extra.get("folder"):
+                continue          # albums and shows aren't songs
             self.remember(t)
             self.db.execute("INSERT INTO items VALUES (?, ?, ?)", (pid, pos, t.key))
             pos += 1

@@ -9,7 +9,8 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from future_music.library import Library
 from future_music.queue import ALL, ONE, OFF, Queue
-from future_music.sources import Lyrics, Online, Radio, Track, line_at, parse_lrc, scan, split_title
+from future_music.sources import (Archive, Lyrics, Online, Podcasts, Radio, Track, download_url, line_at, parse_feed,
+                                  parse_lrc, scan, split_title)
 
 
 def T(n, src="online"):
@@ -218,6 +219,94 @@ class FakePlayerYDL(FakeYDL):
     pass
 
 
+def archive_get(url, params=None):
+    if "advancedsearch" in url:
+        assert "mediatype%3Aaudio" in url
+        return {"response": {"docs": [{"identifier": "band2020", "title": "Live at the Park", "creator": "The Band",
+                                        "year": "2020"}]}}
+    return {"metadata": {"creator": "The Band"}, "files": [
+        {"name": "02 Second.mp3", "source": "original", "track": "2", "title": "Second", "length": "3:05"},
+        {"name": "01 First.mp3", "source": "original", "track": "1/9", "title": "First", "length": "200.5"},
+        {"name": "01 First_vbr.mp3", "source": "derivative", "format": "VBR MP3", "track": "1"},
+        {"name": "01 First.flac", "source": "original"}, {"name": "cover.jpg"}]}
+
+
+def pod_get(url, params=None):
+    return {"results": [{"collectionName": "Science Hour", "artistName": "Radio Folk", "feedUrl": "https://f/rss",
+                         "artworkUrl600": "https://f/a.jpg", "primaryGenreName": "Science"},
+                        {"collectionName": "No feed"}]}
+
+
+FEED = b"""<?xml version="1.0"?><rss xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd"><channel>
+<title>Science Hour</title><itunes:author>Radio Folk</itunes:author><itunes:image href="https://f/show.jpg"/>
+<item><title>Ep 2: Stars</title><enclosure url="https://f/2.mp3" type="audio/mpeg"/><itunes:duration>01:02:03</itunes:duration>
+<pubDate>Mon, 21 Dec 2026 08:00:00 GMT</pubDate></item>
+<item><title>Ep 1: Atoms</title><enclosure url="https://f/1.mp3"/><itunes:duration>1800</itunes:duration></item>
+<item><title>No audio</title></item></channel></rss>"""
+
+
+def test_archive_and_podcasts():
+    a = Archive(archive_get)
+    albums = a.search("band")
+    assert albums[0].extra["folder"] and albums[0].artist == "The Band" and albums[0].album == "2020"
+    songs = a.open(albums[0])
+    assert [t.title for t in songs] == ["First", "Second"]
+    assert songs[0].ref.endswith("/band2020/01%20First_vbr.mp3") and songs[0].duration == 200
+    assert songs[1].duration == 185 and songs[1].album == "Live at the Park"
+    p = Podcasts(pod_get, lambda url: FEED)
+    shows = p.search("science")
+    assert len(shows) == 1 and shows[0].ref == "https://f/rss"
+    eps = p.open(shows[0])
+    assert [(e.title, e.duration) for e in eps] == [("Ep 2: Stars", 3723), ("Ep 1: Atoms", 1800)]
+    assert eps[0].art == "https://f/show.jpg" and eps[0].album == "Science Hour"
+    assert parse_feed(b"<rss></rss>") == []
+
+
+def test_download_url(tmp_path, monkeypatch):
+    import io
+    import urllib.request
+
+    class R(io.BytesIO):
+        headers = {"Content-Length": "5"}
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+    monkeypatch.setattr(urllib.request, "urlopen", lambda req, timeout=0: R(b"hello"))
+    seen = []
+    out = download_url(Track("podcast", "https://f/ep.mp3?x=1", "Ep: 1", "Show"), tmp_path, seen.append)
+    assert out.name == "Show - Ep 1.mp3" and out.read_bytes() == b"hello" and seen[-1] == 1.0
+
+
+def test_youtube_switch(tmp_path, monkeypatch):
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    monkeypatch.setenv("HOME", str(tmp_path))
+    from PySide6.QtWidgets import QApplication
+    from future_music.app import Art, MusicWindow
+    monkeypatch.setattr(Art, "_load", lambda self, src: None)
+    app = QApplication.instance() or QApplication([])
+    lib = Library(tmp_path / "lib.db")
+    w = MusicWindow(lib, Online(FakeYDL), Radio(lambda u, p=None: [], base="https://r"), Lyrics(lambda u, p=None: {}),
+                    [tmp_path], Archive(archive_get), Podcasts(pod_get, lambda url: FEED))
+    assert w.youtube_on() and w.yt_action.isChecked()             # on by default (John's choice)
+    w.set_youtube(False)
+    assert not w.youtube_on()
+    w.search("tune")
+    import time
+    end = time.time() + 3
+    while time.time() < end and len(w.search_list.tracks) < 1:
+        app.processEvents()
+        time.sleep(0.01)
+    assert [t.source for t in w.search_list.tracks] == ["archive"]     # no YouTube results
+    msgs = []
+    w.player.message.connect(msgs.append)
+    w.player.load(Track("online", "abc", "Tune"))
+    assert any("turned off" in m for m in msgs)
+    w.close()
+
+
 def test_window_smoke(tmp_path, monkeypatch):
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
@@ -235,8 +324,10 @@ def test_window_smoke(tmp_path, monkeypatch):
         return {"syncedLyrics": "[00:00.50] hello\n[00:02.00] world", "plainLyrics": "hello\nworld", "duration": 200}
     music = tmp_path / "Music"
     music.mkdir()
+    lib.set("youtube", True)
     _wav(music / "Local - Song.wav")
-    w = MusicWindow(lib, Online(FakeYDL), Radio(radio_get, base="https://r"), Lyrics(lyr_get), [music])
+    w = MusicWindow(lib, Online(FakeYDL), Radio(radio_get, base="https://r"), Lyrics(lyr_get), [music],
+                    Archive(archive_get), Podcasts(pod_get, lambda url: FEED))
     w.show()
 
     def wait(cond, ms=3000):
@@ -249,7 +340,21 @@ def test_window_smoke(tmp_path, monkeypatch):
 
     assert wait(lambda: len(w.local) == 1)
     w.search("tune")
-    assert wait(lambda: len(w.search_list.tracks) == 2)
+    assert wait(lambda: len(w.search_list.tracks) == 3)          # 2 from YouTube + 1 free album
+    assert w.search_list.tracks[-1].extra.get("folder")
+    w.play_list(w.search_list.tracks, 2)                          # double-clicking an album opens it
+    assert wait(lambda: len(w.pages["folder"].list.tracks) == 2)
+    assert w.pages["folder"].title_label.text() == "Live at the Park"
+    w.toggle_follow()
+    assert any(n == "Live at the Park" for _i, n, _c in lib.playlists())
+    w.pod_search("science")
+    assert wait(lambda: len(w.pod_list.tracks) == 1)
+    w.play_list(w.pod_list.tracks, 0)
+    assert wait(lambda: len(w.pages["folder"].list.tracks) == 2)
+    w.toggle_follow()
+    assert [t.title for t in w.followed()] == ["Science Hour"]
+    w.search("tune")
+    assert wait(lambda: len(w.search_list.tracks) == 3)
     w.play_list(w.search_list.tracks, 0)
     assert w.player.track.ref == "abc" and w.now_title.text() == "Tune"
     assert wait(lambda: len(w.lyric_lines) == 2)

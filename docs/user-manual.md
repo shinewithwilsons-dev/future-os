@@ -283,10 +283,11 @@ Creative apps for pictures, video, sound and design. Each one has its own icon i
 
 ### Future Music
 
-Future Music plays music from the internet, live radio and your own music files. It needs no account, has no adverts and uses no API keys.
+Future Music plays music from the internet, free albums, live radio, podcasts and your own music files. It needs no account, has no adverts and uses no API keys.
 
-- **Search:** type a song, artist or album and press Enter. Double-click a result to play it. Songs from your own files appear first.
+- **Search:** type a song, artist or album and press Enter. Double-click a result to play it. Songs from your own files come first, then songs from YouTube, then free albums from the Internet Archive (double-click an album to see its songs).
 - **Radio:** thousands of live stations from the free radio-browser.info directory. Pick a genre or a country, or search by name.
+- **Podcasts:** search for a show, or paste its RSS link. Press **Follow** to keep it under Podcasts.
 - **Lyrics:** press the ❝ button. When the lyrics are synced they follow the song, and clicking a line jumps to it. Lyrics come from LRCLIB.
 - **Up next:** press ☰ to see the queue. Right-click any song for **Play next** or **Add to queue**.
 - **Liked songs and playlists:** press ♡ to like a song or station. Make playlists with **+** in the sidebar, or paste a link to a public playlist into **Import playlist link**.
@@ -294,7 +295,7 @@ Future Music plays music from the internet, live radio and your own music files.
 - **Your files:** Future Music finds songs in your Music folder. Use **Choose folders** to add more.
 - **Keys:** Space plays or pauses, Ctrl+Right and Ctrl+Left skip, Ctrl+L likes, Ctrl+F searches.
 
-Online songs are found and played with yt-dlp, which updates itself once a week because the sites it reads change often. If online songs stop playing, wait for the next update or restart your PC.
+Songs from YouTube are found and played with yt-dlp, the same way Spotube does it. YouTube's terms don't allow this, so you can turn it off in the **Music** menu. yt-dlp updates itself once a week, because YouTube changes often. If YouTube songs stop playing, wait for the next update.
 
 GIMP, Krita and darktable are also installed for people who already know them.
 
@@ -566,6 +567,6 @@ These files are ZIP or JSON containers, so your work is never locked in.
   - many others
 - Each keeps its own licence. You can see them in `/usr/share/doc/` on an installed system.
 - Future PDF's advanced editing uses PyMuPDF, which is licensed under the AGPL.
-- Future Music's radio stations come from radio-browser.info, and its lyrics from LRCLIB. Both are free community services.
+- Future Music's free albums come from the Internet Archive, radio stations from radio-browser.info, and lyrics from LRCLIB. Podcasts are found with the free iTunes directory and played from their own feeds.
 - Steam is installed only when you choose **Get Steam**, and is covered by Valve's own terms.
 - Future OS is not connected with Microsoft, Apple, Google or Adobe. Names of other products are used only to describe compatibility.

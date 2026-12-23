@@ -324,3 +324,170 @@ def cover_bytes(path: str) -> bytes | None:
     except Exception:
         return None
     return None
+
+
+# ---------------------------------------------------------------- Internet Archive (free, legal music)
+class Archive:
+    """Free music from the Internet Archive: live concert recordings, netlabels and public-domain audio. No key."""
+    SEARCH = "https://archive.org/advancedsearch.php"
+    META = "https://archive.org/metadata/"
+    COLLECTIONS = "(etree OR netlabels OR opensource_audio OR audio_music OR 78rpm)"
+
+    def __init__(self, get=_get_json) -> None:
+        self.get = get
+
+    def search(self, query: str, limit: int = 20) -> list[Track]:
+        """Albums and concerts. Each one is a folder: open() lists its songs."""
+        query = query.strip()
+        if not query:
+            return []
+        q = f"({query}) AND mediatype:audio AND collection:{self.COLLECTIONS}"
+        params = [("q", q), ("rows", limit), ("page", 1), ("output", "json"), ("sort[]", "downloads desc")]
+        params += [("fl[]", f) for f in ("identifier", "title", "creator", "year")]
+        url = self.SEARCH + "?" + urllib.parse.urlencode(params)
+        data = self.get(url) or {}
+        out = []
+        for d in (data.get("response") or {}).get("docs") or []:
+            ident = d.get("identifier")
+            if not ident:
+                continue
+            creator = d.get("creator")
+            if isinstance(creator, list):
+                creator = ", ".join(creator[:2])
+            title = d.get("title") or ident
+            if isinstance(title, list):
+                title = title[0]
+            out.append(Track("archive", ident, str(title), str(creator or ""), str(d.get("year") or ""), 0,
+                             f"https://archive.org/services/img/{ident}", {"folder": True}))
+        return out
+
+    def open(self, album: Track) -> list[Track]:
+        """The songs in an Internet Archive item, in order, as direct MP3 links."""
+        ident = album.ref
+        data = self.get(self.META + urllib.parse.quote(ident)) or {}
+        meta = data.get("metadata") or {}
+        artist = album.artist or meta.get("creator") or ""
+        if isinstance(artist, list):
+            artist = ", ".join(artist[:2])
+        files = [f for f in data.get("files") or [] if str(f.get("name", "")).lower().endswith(".mp3")
+                 and f.get("source") in (None, "original", "derivative")]
+        # one entry per song: play the VBR MP3 when there is one, and take the title, number and length
+        # from whichever copy has them
+        groups: dict[str, list[dict]] = {}
+        for f in files:
+            stem = re.sub(r"(_vbr|_64kb|_128kb)?\.mp3$", "", f["name"], flags=re.I)
+            groups.setdefault(stem, []).append(f)
+        best = {}
+        for stem, fs in groups.items():
+            pick = next((f for f in fs if f.get("format") == "VBR MP3"), fs[0])
+            info = {k: next((f[k] for f in fs if f.get(k)), "") for k in ("title", "track", "length", "artist")}
+            best[stem] = {**pick, **{k: v for k, v in info.items() if v}}
+
+        def order(f):
+            try:
+                return (0, int(str(f.get("track", "")).split("/")[0]), f["name"])
+            except ValueError:
+                return (1, 0, f["name"])
+        out = []
+        for f in sorted(best.values(), key=order):
+            dur = _duration(str(f.get("length") or ""))
+            url = f"https://archive.org/download/{urllib.parse.quote(ident)}/{urllib.parse.quote(f['name'])}"
+            out.append(Track("archive", url, str(f.get("title") or Path(f["name"]).stem), str(f.get("artist") or artist),
+                             album.title, dur, album.art, {"item": ident}))
+        return out
+
+
+# ---------------------------------------------------------------- podcasts (plain RSS)
+class Podcasts:
+    """Find shows with the free iTunes Search directory (no key) and read their public RSS feeds."""
+    DIRECTORY = "https://itunes.apple.com/search"
+
+    def __init__(self, get=_get_json, fetch=None) -> None:
+        self.get = get
+        self.fetch = fetch or _get_bytes
+
+    def search(self, query: str, limit: int = 25) -> list[Track]:
+        query = query.strip()
+        if not query:
+            return []
+        data = self.get(self.DIRECTORY, {"media": "podcast", "term": query, "limit": limit}) or {}
+        out = []
+        for r in data.get("results") or []:
+            feed = r.get("feedUrl")
+            if feed and feed.startswith(("https://", "http://")):
+                out.append(Track("podcast", feed, r.get("collectionName") or "Podcast", r.get("artistName") or "",
+                                 r.get("primaryGenreName") or "", 0, r.get("artworkUrl600") or r.get("artworkUrl100") or "",
+                                 {"folder": True}))
+        return out
+
+    def open(self, show: Track, limit: int = 100) -> list[Track]:
+        """Episodes from the show's RSS feed, newest first."""
+        return parse_feed(self.fetch(show.ref), show, limit)
+
+
+def _get_bytes(url: str) -> bytes:
+    req = urllib.request.Request(url, headers={"User-Agent": UA})
+    with urllib.request.urlopen(req, timeout=TIMEOUT) as r:
+        return r.read(20_000_000)
+
+
+def _duration(s: str) -> int:
+    s = (s or "").strip()
+    if not s:
+        return 0
+    try:
+        if ":" in s:
+            return sum(int(float(x)) * 60 ** i for i, x in enumerate(reversed(s.split(":"))))
+        return int(float(s))
+    except ValueError:
+        return 0
+
+
+def parse_feed(data: bytes, show: Track | None = None, limit: int = 100) -> list[Track]:
+    import xml.etree.ElementTree as ET
+    root = ET.fromstring(data)
+    ch = root.find("channel")
+    if ch is None:
+        return []
+    it_ns = "{http://www.itunes.com/dtds/podcast-1.0.dtd}"
+    name = (ch.findtext("title") or (show.title if show else "Podcast")).strip()
+    img = ch.find(f"{it_ns}image")
+    art = img.get("href") if img is not None else (show.art if show else "")
+    author = (ch.findtext(f"{it_ns}author") or (show.artist if show else "")).strip()
+    out = []
+    for item in ch.findall("item")[:limit]:
+        enc = item.find("enclosure")
+        url = enc.get("url") if enc is not None else ""
+        if not url or not url.startswith(("https://", "http://")):
+            continue
+        eimg = item.find(f"{it_ns}image")
+        out.append(Track("podcast", url, (item.findtext("title") or "Episode").strip(), author, name,
+                         _duration(item.findtext(f"{it_ns}duration") or ""),
+                         (eimg.get("href") if eimg is not None else "") or art or "",
+                         {"date": (item.findtext("pubDate") or "")[:16], "show": show.ref if show else ""}))
+    return out
+
+
+def download_url(track: Track, folder: Path, progress=None) -> Path:
+    """Save a direct-link song or episode (Internet Archive, podcasts)."""
+    folder.mkdir(parents=True, exist_ok=True)
+    ext = Path(urllib.parse.urlparse(track.ref).path).suffix.lower()
+    if ext not in AUDIO_EXT:
+        ext = ".mp3"
+    name = safe_name(f"{track.artist} - {track.title}" if track.artist else track.title)
+    out = folder / f"{name}{ext}"
+    tmp = out.with_suffix(out.suffix + ".part")
+    req = urllib.request.Request(track.ref, headers={"User-Agent": UA})
+    with urllib.request.urlopen(req, timeout=TIMEOUT) as r, open(tmp, "wb") as f:
+        total = int(r.headers.get("Content-Length") or 0)
+        done = 0
+        while True:
+            chunk = r.read(256 * 1024)
+            if not chunk:
+                break
+            f.write(chunk)
+            done += len(chunk)
+            if progress and total:
+                progress(done / total)
+    tmp.replace(out)
+    return out

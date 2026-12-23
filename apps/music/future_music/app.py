@@ -23,11 +23,17 @@ from . import __version__
 from . import look as _look
 from .library import Library, downloads_dir, music_dir
 from .queue import ALL, ONE, OFF, Queue
-from .sources import Lyrics, Online, Radio, Track, cover_bytes, fmt_time, line_at, scan
+from .sources import (Archive, Lyrics, Online, Podcasts, Radio, Track, cover_bytes, download_url, fmt_time,
+                      line_at, scan)
 
 APP = "Future Music"
 ACCENT = "#f26b3a"          # Future OS sunrise
 BG, PANEL, CARD, TEXT, DIM = "#121418", "#181b21", "#20242c", "#eef0f4", "#9aa3b2"
+SAVABLE = ("online", "archive", "podcast")
+WHERE = {"online": "YouTube", "local": "On this PC", "radio": "Radio", "archive": "Free music", "podcast": "Podcast"}
+YOUTUBE_WARNING = ("Songs from YouTube are played the same way Spotube and similar apps do it, through yt-dlp.\n\n"
+                   "YouTube's terms of service don't allow this, and it can stop working for a while when YouTube "
+                   "changes something.\n\nTurn songs from YouTube back on?")
 GENRES = ["Pop", "Rock", "Dance", "Hip hop", "Jazz", "Classical", "Chill", "Country", "Metal", "News", "80s", "90s"]
 
 STYLE = f"""
@@ -62,6 +68,11 @@ QSlider::sub-page:horizontal {{ background: {TEXT}; border-radius: 2px; }}
 QSlider::handle:horizontal {{ background: {TEXT}; width: 12px; margin: -4px 0; border-radius: 6px; }}
 QSlider::sub-page:horizontal:hover {{ background: {ACCENT}; }}
 QTabWidget::pane {{ border: none; }}
+QScrollBar:vertical {{ background: transparent; width: 10px; margin: 0; }}
+QScrollBar:horizontal {{ background: transparent; height: 10px; margin: 0; }}
+QScrollBar::handle {{ background: #3a404c; border-radius: 5px; min-height: 30px; min-width: 30px; }}
+QScrollBar::handle:hover {{ background: #555c6a; }}
+QScrollBar::add-line, QScrollBar::sub-line, QScrollBar::add-page, QScrollBar::sub-page {{ background: none; border: none; width: 0; height: 0; }}
 QTabBar::tab {{ background: transparent; color: {DIM}; padding: 8px 14px; border: none; }}
 QTabBar::tab:selected {{ color: {TEXT}; border-bottom: 2px solid {ACCENT}; }}
 QLabel#h1 {{ font-size: 26px; font-weight: 700; }}
@@ -237,13 +248,16 @@ class TrackList(QTreeWidget):
         self.clear()
         self.tracks = list(tracks)
         for i, t in enumerate(self.tracks):
-            it = QTreeWidgetItem([str(i + 1), f"{t.title}\n{t.artist}" if t.artist else t.title,
-                                  t.album or {"online": "Online", "local": "On this PC", "radio": "Radio"}[t.source],
+            folder = t.extra.get("folder")
+            it = QTreeWidgetItem(["›" if folder else str(i + 1), f"{t.title}\n{t.artist}" if t.artist else t.title,
+                                  t.album or WHERE.get(t.source, ""),
                                   "LIVE" if t.extra.get("live") else (fmt_time(t.duration) if t.duration else "")])
             it.setForeground(0, QColor(DIM))
             it.setForeground(2, QColor(DIM))
             it.setForeground(3, QColor(DIM))
-            it.setToolTip(1, f"{t.title} — {t.artist}" if t.artist else t.title)
+            it.setToolTip(1, ("Open: " if folder else "") + (f"{t.title} — {t.artist}" if t.artist else t.title))
+            if folder:
+                it.setText(2, {"archive": "Album · Free music", "podcast": "Podcast"}.get(t.source, "Folder"))
             it.setSizeHint(1, QSize(0, 50))
             self.addTopLevelItem(it)
             self.art.get(t, 40, lambda pix, it=it: it.setIcon(1, QIcon(pix)))
@@ -303,7 +317,7 @@ class Player(QObject):
     message = Signal(str)
     ended = Signal()
 
-    def __init__(self, online: Online, library: Library, jobs: Jobs, parent=None) -> None:
+    def __init__(self, online: Online, library: Library, jobs: Jobs, parent=None, youtube=lambda: True) -> None:
         super().__init__(parent)
         from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
         self.QMediaPlayer = QMediaPlayer
@@ -319,6 +333,7 @@ class Player(QObject):
         self.token = 0
         self.urls: dict[str, tuple[str, float]] = {}      # stream URL cache, they expire after a few hours
         self.retried = False
+        self.youtube = youtube
 
     def duration(self) -> float:
         d = self.mp.duration() / 1000
@@ -336,12 +351,18 @@ class Player(QObject):
         self.track_changed.emit(t)
         if t.source == "local":
             self._set(QUrl.fromLocalFile(t.ref), start)
-        elif t.source == "radio":
-            self._set(QUrl(t.ref), start)
+        elif t.source in ("radio", "archive", "podcast"):
+            saved = self.library.downloaded(t)
+            self._set(QUrl.fromLocalFile(str(saved)) if saved else QUrl(t.ref), start)
         else:
             saved = self.library.downloaded(t)
             if saved:
                 self._set(QUrl.fromLocalFile(str(saved)), start)
+                return
+            if not self.youtube():
+                self.message.emit("Songs from YouTube are turned off. Turn them on in the Music menu.")
+                self.playing.emit(False)
+                QTimer.singleShot(1500, lambda: token == self.token and self.ended.emit())
                 return
             hit = self.urls.get(t.key)
             if hit and time.time() - hit[1] < 3 * 3600:
@@ -364,7 +385,7 @@ class Player(QObject):
 
     def prefetch(self, t: Track | None) -> None:
         """Look up the next online song early, so it starts straight away."""
-        if not t or t.source != "online" or t.key in self.urls or self.library.downloaded(t):
+        if not t or t.source != "online" or not self.youtube() or t.key in self.urls or self.library.downloaded(t):
             return
 
         def done(res, err):
@@ -436,7 +457,8 @@ def tool(text: str, tip: str, checkable: bool = False) -> QToolButton:
 
 class MusicWindow(QMainWindow):
     def __init__(self, library: Library | None = None, online: Online | None = None, radio: Radio | None = None,
-                 lyrics: Lyrics | None = None, folders: list[Path] | None = None) -> None:
+                 lyrics: Lyrics | None = None, folders: list[Path] | None = None, archive: Archive | None = None,
+                 podcasts: Podcasts | None = None) -> None:
         super().__init__()
         self.setWindowTitle(APP)
         self.setWindowIcon(QIcon.fromTheme("future-music", QIcon.fromTheme("multimedia-audio-player")))
@@ -446,11 +468,14 @@ class MusicWindow(QMainWindow):
         self.online = online or Online()
         self.radio = radio or Radio()
         self.lyr = lyrics or Lyrics()
+        self.archive = archive or Archive()
+        self.pods = podcasts or Podcasts()
+        self.folder_track: Track | None = None
         self.folders = folders or [Path(p) for p in self.lib.get("folders", [str(music_dir())])]
         self.jobs = Jobs(self)
         self.art = Art(self.jobs, self)
         self.queue = Queue()
-        self.player = Player(self.online, self.lib, self.jobs, self)
+        self.player = Player(self.online, self.lib, self.jobs, self, youtube=self.youtube_on)
         self.local: list[Track] = []
         self.lyric_lines: list[tuple[float, str]] = []
         self.lyric_at = -1
@@ -490,7 +515,7 @@ class MusicWindow(QMainWindow):
         v.addWidget(logo)
         v.addSpacing(14)
         self.navs: dict[str, QPushButton] = {}
-        for key, text in [("home", "⌂   Home"), ("search", "⌕   Search"), ("radio", "📻  Radio"),
+        for key, text in [("home", "⌂   Home"), ("search", "⌕   Search"), ("radio", "📻  Radio"), ("podcasts", "🎙  Podcasts"),
                           ("liked", "♥   Liked songs"), ("downloads", "⤓   Downloads"), ("files", "🗀   Your files")]:
             b = nav_button(text)
             b.clicked.connect(lambda _=False, k=key: self.go(k))
@@ -634,8 +659,8 @@ class MusicWindow(QMainWindow):
         v.addWidget(QLabel("Your most played", objectName="h2"))
         self.top_cards = Cards(self.art)
         v.addWidget(self.top_cards)
-        self.home_empty = QLabel("Songs you play show up here. Try searching for an artist you like, "
-                                 "or open Radio for live stations.", objectName="dim")
+        self.home_empty = QLabel("Songs you play show up here. Search for free albums, open Radio for live "
+                                 "stations, or find a podcast.", objectName="dim")
         self.home_empty.setWordWrap(True)
         v.addWidget(self.home_empty)
         v.addStretch()
@@ -643,7 +668,7 @@ class MusicWindow(QMainWindow):
         # search
         w, v = self._page("Search")
         row = QHBoxLayout()
-        self.search_box = QLineEdit(placeholderText="Songs, artists, albums or a playlist link")
+        self.search_box = QLineEdit(placeholderText="Songs, artists, albums, or a playlist link")
         self.search_box.setClearButtonEnabled(True)
         self.search_box.returnPressed.connect(lambda: self.search(self.search_box.text()))
         row.addWidget(self.search_box, 1)
@@ -684,17 +709,34 @@ class MusicWindow(QMainWindow):
         self.radio_list = TrackList(self.art, show_album=False)
         v.addWidget(self.radio_list, 1)
         self.pages["radio"] = w
+        # podcasts
+        w, v = self._page("Podcasts", "Search for shows, or paste a podcast's RSS link. New episodes show up when you open a show.")
+        row = QHBoxLayout()
+        self.pod_box = QLineEdit(placeholderText="Search podcasts, or paste an RSS link")
+        self.pod_box.setClearButtonEnabled(True)
+        self.pod_box.returnPressed.connect(lambda: self.pod_search(self.pod_box.text()))
+        row.addWidget(self.pod_box, 1)
+        v.addLayout(row)
+        self.pod_info = QLabel("", objectName="dim")
+        v.addWidget(self.pod_info)
+        self.pod_list = TrackList(self.art, show_album=False)
+        v.addWidget(self.pod_list, 1)
+        self.pages["podcasts"] = w
         # liked, downloads, files, playlist
         for key, title, sub in [("liked", "Liked songs", "Songs and stations you've liked. Press ♡ on anything."),
                                 ("downloads", "Downloads", f"Songs saved to play offline, in {downloads_dir()}."),
                                 ("files", "Your files", "Music files on this PC."),
-                                ("playlist", "Playlist", "")]:
+                                ("playlist", "Playlist", ""), ("folder", "Album", "")]:
             w, v = self._page(title, sub)
             bar = QHBoxLayout()
             play = QPushButton("▶  Play", objectName="primary")
             shuf = QPushButton("⤮  Shuffle", objectName="pill")
             bar.addWidget(play)
             bar.addWidget(shuf)
+            if key == "folder":
+                self.sub_btn = QPushButton("＋  Follow", objectName="pill")
+                self.sub_btn.clicked.connect(self.toggle_follow)
+                bar.addWidget(self.sub_btn)
             if key == "files":
                 folder = QPushButton("Choose folders…", objectName="pill")
                 folder.clicked.connect(self.choose_folders)
@@ -760,6 +802,11 @@ class MusicWindow(QMainWindow):
             a.triggered.connect(fn)
             m.addAction(a)
         m.addSeparator()
+        self.yt_action = QAction("Play songs from YouTube", self, checkable=True)
+        self.yt_action.setChecked(self.youtube_on())
+        self.yt_action.toggled.connect(self.set_youtube)
+        m.addAction(self.yt_action)
+        m.addSeparator()
         a = QAction("About Future Music", self)
         a.triggered.connect(self.about)
         m.addAction(a)
@@ -767,6 +814,19 @@ class MusicWindow(QMainWindow):
         a.setShortcut(QKeySequence.Quit)
         a.triggered.connect(self.close)
         m.addAction(a)
+
+    def youtube_on(self) -> bool:
+        return bool(self.lib.get("youtube", True))
+
+    def set_youtube(self, on: bool) -> None:
+        if on and not self.youtube_on():
+            if QMessageBox.question(self, "Songs from YouTube", YOUTUBE_WARNING) != QMessageBox.Yes:
+                self.yt_action.blockSignals(True)
+                self.yt_action.setChecked(False)
+                self.yt_action.blockSignals(False)
+                return
+        self.lib.set("youtube", bool(on))
+        self._status("Songs from YouTube are on." if on else "Songs from YouTube are off.")
 
     def _space(self) -> None:
         if isinstance(QApplication.focusWidget(), QLineEdit):
@@ -816,6 +876,11 @@ class MusicWindow(QMainWindow):
             self._show_local()
         elif key == "radio" and not self.radio_list.tracks:
             self.radio_search()
+        elif key == "podcasts" and not self.pod_box.text().strip():
+            shows = self.followed()
+            self.pod_list.set_tracks(shows)
+            self.pod_info.setText(f"Shows you follow ({len(shows)})" if shows else
+                                  "You don't follow any shows yet. Search for one and press Follow.")
         self.stack.setCurrentWidget(self.pages[key])
 
     def refresh_local(self) -> None:
@@ -860,18 +925,46 @@ class MusicWindow(QMainWindow):
         mine = [t for t in self.local if low in f"{t.title} {t.artist} {t.album}".lower()][:10]
         self.search_list.set_tracks(mine)
         self.search_info.setText("Searching…")
+        got = {"yt": [] if self.youtube_on() else None, "archive": None, "errors": []}
+        if not self.youtube_on():
+            got["yt"] = []
 
-        def done(res, err):
+        def show():
             if self.search_box.text().strip() != text:
                 return
+            yt, ar = got["yt"] or [], got["archive"] or []
+            self.search_list.set_tracks(mine + yt + ar)
+            waiting = (self.youtube_on() and got.get("yt_done") is None) or got["archive"] is None
+            parts = []
+            if mine:
+                parts.append(f"{len(mine)} from your files")
+            if yt:
+                parts.append(f"{len(yt)} from YouTube")
+            if ar:
+                parts.append(f"{len(ar)} free album{'s' if len(ar) != 1 else ''} from the Internet Archive")
+            if waiting:
+                self.search_info.setText(("Searching… " + ", ".join(parts)) if parts else "Searching…")
+            elif parts:
+                line = ", ".join(parts)
+                self.search_info.setText(line[0].upper() + line[1:] + ".")
+            else:
+                self.search_info.setText(got["errors"][0] if got["errors"] else "No results. Try other words.")
+
+        def yt_done(res, err):
+            got["yt_done"] = True
+            got["yt"] = res or []
             if err:
-                self.search_info.setText(friendly(err))
-                return
-            self.search_list.set_tracks(mine + (res or []))
-            n = len(mine) + len(res or [])
-            self.search_info.setText(f"{n} results" + (f", {len(mine)} from your files" if mine else "")
-                                     if n else "No results. Try other words.")
-        self.jobs.run(self.online.search, done, text)
+                got["errors"].append(friendly(err))
+            show()
+
+        def ar_done(res, err):
+            got["archive"] = res or []
+            if err:
+                got["errors"].append(friendly(err))
+            show()
+        if self.youtube_on():
+            self.jobs.run(self.online.search, yt_done, text)
+        self.jobs.run(self.archive.search, ar_done, text)
 
     def import_playlist(self, url: str = "") -> None:
         if not url:
@@ -879,6 +972,9 @@ class MusicWindow(QMainWindow):
             if not ok or not url.strip():
                 return
         url = url.strip()
+        if not self.youtube_on():
+            self._status("Importing YouTube playlists needs songs from YouTube turned on, in the Music menu.")
+            return
         self._status("Importing playlist…")
 
         def done(res, err):
@@ -907,10 +1003,100 @@ class MusicWindow(QMainWindow):
         else:
             self.jobs.run(self.radio.search, done, name, tag, code)
 
+    # ------------------------------------------------------------ podcasts and albums
+    def followed(self) -> list[Track]:
+        return [Track.from_dict(d) for d in self.lib.get("podcasts", [])]
+
+    def pod_search(self, text: str) -> None:
+        text = text.strip()
+        if not text:
+            self.go("podcasts")
+            return
+        if text.startswith(("http://", "https://")):
+            self.open_folder(Track("podcast", text, "Podcast", "", "", 0, "", {"folder": True}))
+            return
+        self.pod_info.setText("Searching…")
+
+        def done(res, err):
+            if err:
+                self.pod_info.setText(friendly(err))
+                return
+            self.pod_list.set_tracks(res or [])
+            self.pod_info.setText(f"{len(res)} shows. Double-click one to see its episodes." if res else "No shows found.")
+        self.jobs.run(self.pods.search, done, text)
+
+    def open_folder(self, folder: Track) -> None:
+        """Show the songs in an Internet Archive album, or the episodes of a podcast."""
+        self.folder_track = folder
+        self.page_key = "folder"
+        w = self.pages["folder"]
+        w.title_label.setText(folder.title)
+        w.list.set_tracks([])
+        w.info.setText("Loading…")
+        pod = folder.source == "podcast"
+        self.sub_btn.setVisible(True)
+        self._show_follow()
+        self.stack.setCurrentWidget(w)
+        fn = self.pods.open if pod else self.archive.open
+
+        def done(res, err):
+            if self.folder_track is not folder:
+                return
+            if err:
+                w.info.setText(friendly(err))
+                return
+            res = res or []
+            if pod and res and folder.title == "Podcast":
+                folder.title, folder.artist, folder.art = res[0].album, res[0].artist, res[0].art
+                w.title_label.setText(folder.title)
+            w.list.set_tracks(res)
+            w.info.setText(("Free to play and download, from the Internet Archive." if not pod else
+                            f"{len(res)} episodes, newest first.") if res else "Nothing to play here.")
+        self.jobs.run(fn, done, folder)
+
+    def _show_follow(self) -> None:
+        f = self.folder_track
+        if not f:
+            return
+        if f.source == "podcast":
+            on = any(t.ref == f.ref for t in self.followed())
+            self.sub_btn.setText("✓  Following" if on else "＋  Follow")
+        else:
+            self.sub_btn.setText("＋  Save as playlist")
+
+    def toggle_follow(self) -> None:
+        f = self.folder_track
+        if not f:
+            return
+        if f.source == "podcast":
+            shows = self.followed()
+            if any(t.ref == f.ref for t in shows):
+                shows = [t for t in shows if t.ref != f.ref]
+                self._status(f"Stopped following {f.title}.")
+            else:
+                shows.append(Track("podcast", f.ref, f.title, f.artist, f.album, 0, f.art, {"folder": True}))
+                self._status(f"Following {f.title}. Find it under Podcasts.")
+            self.lib.set("podcasts", [t.to_dict() for t in shows])
+            self._show_follow()
+        else:
+            tracks = self.pages["folder"].list.tracks
+            if tracks:
+                self.lib.new_playlist(f.title, tracks)
+                self.refresh_playlists()
+                self._status(f"Saved “{f.title}” as a playlist.")
+
     # ------------------------------------------------------------ playing
     def play_list(self, tracks: list, index: int, shuffle: bool | None = None) -> None:
         if not tracks:
             return
+        if shuffle is None and 0 <= index < len(tracks) and tracks[index].extra.get("folder"):
+            self.open_folder(tracks[index])
+            return
+        pick = tracks[index] if 0 <= index < len(tracks) else None
+        tracks = [t for t in tracks if not t.extra.get("folder")]
+        if not tracks:
+            return
+        index = tracks.index(pick) if pick in tracks else 0
         if shuffle is not None:
             self.shuffle_btn.setChecked(shuffle)
         t = self.queue.play(list(tracks), index if shuffle is not True else self.queue.rng.randrange(len(tracks)))
@@ -975,7 +1161,7 @@ class MusicWindow(QMainWindow):
         self.art.get(t, 60, self.now_art.setPixmap)
         self.like_btn.setChecked(self.lib.is_liked(t))
         self.like_btn.setText("♥" if self.like_btn.isChecked() else "♡")
-        self.dl_btn.setEnabled(t.source == "online")
+        self.dl_btn.setEnabled(t.source in SAVABLE)
         live = t.source == "radio" or t.extra.get("live")
         self.seek.setEnabled(not live)
         self.t_end.setText("LIVE" if live else fmt_time(t.duration))
@@ -1018,8 +1204,8 @@ class MusicWindow(QMainWindow):
     def _load_lyrics(self, t: Track) -> None:
         self.lyric_lines, self.lyric_at = [], -1
         self.lyric_view.clear()
-        if t.source == "radio":
-            self._lyric_message("Lyrics aren't available for live radio.")
+        if t.source in ("radio", "podcast"):
+            self._lyric_message("Lyrics aren't available for radio and podcasts.")
             return
         self._lyric_message("Looking for lyrics…")
         key = t.key
@@ -1119,7 +1305,7 @@ class MusicWindow(QMainWindow):
         if self.page_key.startswith("pl:"):
             pid = int(self.page_key[3:])
             menu.addAction("Remove from this playlist", lambda: self._remove_from_playlist(pid, index))
-        online = [t for t in tracks if t.source == "online"]
+        online = [t for t in tracks if t.source in SAVABLE and not t.extra.get("folder")]
         if online:
             menu.addSeparator()
             menu.addAction("Download for offline", lambda: self.download(online))
@@ -1180,7 +1366,7 @@ class MusicWindow(QMainWindow):
         m.addAction("Play", lambda: self.play_list(self.lib.playlist(pid), 0))
         m.addAction("Rename…", lambda: self._rename(pid))
         m.addAction("Download all for offline",
-                    lambda: self.download([t for t in self.lib.playlist(pid) if t.source == "online"]))
+                    lambda: self.download([t for t in self.lib.playlist(pid) if t.source in SAVABLE]))
         m.addSeparator()
         m.addAction("Delete playlist", lambda: self._delete(pid))
         m.exec(self.pl_list.viewport().mapToGlobal(pos))
@@ -1207,7 +1393,8 @@ class MusicWindow(QMainWindow):
         self.go(f"pl:{pid}")
 
     def download(self, tracks: list) -> None:
-        todo = [t for t in tracks if t.source == "online" and not self.lib.downloaded(t) and t.key not in self.downloading]
+        todo = [t for t in tracks if t.source in SAVABLE and not t.extra.get("folder") and not self.lib.downloaded(t)
+                and t.key not in self.downloading and (t.source != "online" or self.youtube_on())]
         if not todo:
             self._status("Already downloaded." if tracks else "")
             return
@@ -1220,7 +1407,7 @@ class MusicWindow(QMainWindow):
             saved, failed = [], []
             for i, t in enumerate(todo):
                 try:
-                    path = self.online.download(t, folder)
+                    path = self.online.download(t, folder) if t.source == "online" else download_url(t, folder)
                     saved.append((t, path))
                 except Exception as e:
                     failed.append((t, e))
@@ -1252,8 +1439,9 @@ class MusicWindow(QMainWindow):
     def about(self) -> None:
         QMessageBox.about(self, "About Future Music",
                           f"<b>Future Music {__version__}</b><p>Part of Future OS. No account, no adverts, no API keys.</p>"
-                          "<p>Online songs are found and played with yt-dlp. Radio stations come from the "
-                          "community directory at radio-browser.info, and lyrics from LRCLIB.</p>"
+                          "<p>Free music comes from the Internet Archive, radio stations from the community directory at "
+                          "radio-browser.info, podcasts from their own public feeds (found with the iTunes directory), "
+                          "and lyrics from LRCLIB. Songs from YouTube, if you turn them on, use yt-dlp.</p>"
                           "<p>Please only download music you have the right to keep.</p>")
 
     @staticmethod
