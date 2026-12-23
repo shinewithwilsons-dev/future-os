@@ -1,0 +1,17 @@
+[Unit]
+Description=Future OS: turn on system snapshots (snapper) on the first start after installing
+# Only on an installed Btrfs system, once. The live USB has no snapper config to make.
+ConditionKernelCommandLine=!boot=live
+ConditionPathExists=!/etc/snapper/configs/root
+ConditionPathExists=/usr/libexec/future-control-helper
+After=local-fs.target
+Before=display-manager.service
+
+[Service]
+Type=oneshot
+ExecCondition=/bin/sh -c 'test "$(findmnt -n -o FSTYPE /)" = btrfs'
+ExecStart=/usr/libexec/future-control-helper snapshot-setup
+ExecStartPost=-/usr/bin/snapper -c root create --type single --cleanup-algorithm number --description "First start after installing"
+
+[Install]
+WantedBy=multi-user.target

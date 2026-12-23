@@ -7,7 +7,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from PySide6.QtCore import QObject, QPointF, QRectF, QSize, Qt, QThread, Signal
+from PySide6.QtCore import QObject, QPointF, QRectF, QSize, Qt, QThread, QTimer, Signal
 from PySide6.QtGui import QColor, QFont, QLinearGradient, QPainter, QPainterPath, QPixmap, QRadialGradient
 from PySide6.QtWidgets import (QApplication, QCheckBox, QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit,
                                QListWidget, QListWidgetItem, QMainWindow, QMessageBox, QProgressBar, QPushButton,
@@ -660,6 +660,9 @@ class Welcome(QMainWindow):
         self.next.setEnabled(False)
         self.back.setEnabled(False)
         self.safety_msg.setText("Waiting for your password in the box that just opened…")
+        QTimer.singleShot(15000, lambda: self.stack.currentIndex() == 5 and not self.next.isEnabled() and
+                          self.safety_msg.setText("Waiting for your password… Can't see the box? Press Alt+Tab "
+                                                  "and choose the box with the padlock."))
         self._safety = QThread(self)
         self._safety_worker = SafetyWorker(self.choices, self.r)
         self._safety_worker.moveToThread(self._safety)

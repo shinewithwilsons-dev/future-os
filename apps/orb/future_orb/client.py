@@ -6,6 +6,7 @@ import os
 import re
 import shutil
 import subprocess
+import time
 import urllib.error
 import urllib.request
 import uuid
@@ -24,6 +25,14 @@ LOCKED = " You can't run commands or change files on this PC."
 UNLOCKED = (" You may run commands and edit files when the user asks. Never delete or overwrite the user's files, "
             "change passwords, or use sudo without the user saying so in this conversation.")
 ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
+THINK = re.compile(r"<think>.*?(</think>|$)", re.S)
+# The lighter model answers straight from Ollama, without Goose: Goose's long instructions and tool list take
+# many minutes to read on a 4 GB PC with no graphics card (0.6.3 test: no answer after 15 minutes).
+DIRECT_PERSONA = ("You are Ultron, the assistant built into Future OS, a Linux operating system. Answer briefly "
+                  "and plainly, in British English, in a few sentences. You can't click, type, run commands or "
+                  "change files on this PC.")
+DIRECT_OPTIONS = {"num_ctx": 2048, "num_predict": 512, "temperature": 0.4}
+DIRECT_HISTORY = 6          # earlier messages sent along, so short follow-ups still make sense
 
 
 class UltronError(Exception):
@@ -139,9 +148,58 @@ class UltronClient:
             cmd.insert(2, "--resume")
         return cmd
 
+    def direct(self) -> bool:
+        """True when the lighter offline model should answer straight from Ollama (no Goose, no tools)."""
+        if not aiconfig.managed_goose():
+            return False                 # the user set Goose up themselves (an online AI, say): keep using it
+        model = aiconfig.current()
+        return model is not None and not aiconfig.capable(model)
+
+    def _ask_direct(self, text: str) -> str:
+        model = self.local_model() or aiconfig.current()
+        if not model:
+            raise UltronError(aiconfig.off_hint())
+        msgs = [{"role": "system", "content": DIRECT_PERSONA}] + self.messages[-DIRECT_HISTORY:] + \
+               [{"role": "user", "content": text}]
+        body = json.dumps({"model": model, "messages": msgs, "stream": True, "think": False,
+                           "keep_alive": "30m", "options": DIRECT_OPTIONS}).encode()
+        req = urllib.request.Request(self.ollama + "/api/chat", data=body, method="POST",
+                                     headers={"Content-Type": "application/json"})
+        parts: list[str] = []
+        deadline = time.monotonic() + self.timeout
+        try:
+            # the read timeout is per chunk: a loading model may be slow to start, then words arrive steadily
+            with self._opener.open(req, timeout=min(self.timeout, 600)) as r:
+                for line in r:
+                    try:
+                        msg = json.loads(line.decode() or "{}")
+                    except ValueError:
+                        continue
+                    if msg.get("error"):
+                        raise UltronError(f"Ultron had a problem answering. ({msg['error']})")
+                    parts.append((msg.get("message") or {}).get("content") or "")
+                    if msg.get("done"):
+                        break
+                    if time.monotonic() > deadline:
+                        parts.append(" …")
+                        break
+        except (TimeoutError, OSError, urllib.error.URLError) as exc:
+            if self._loading():
+                raise UltronError(LOADING) from exc
+            raise UltronError("Ultron took too long to answer. The offline AI is slow on a PC with less than "
+                              "6 GB of memory. Try a shorter question or close some apps.") from exc
+        reply = THINK.sub("", "".join(parts)).strip()
+        if not reply:
+            raise UltronError("Ultron had a problem answering. Please try again.")
+        self.messages.append({"role": "user", "content": text})
+        self.messages.append({"role": "assistant", "content": reply})
+        return reply
+
     def ask(self, text: str) -> str:
         if aiconfig.managed_goose() and aiconfig.current() is None:
             raise UltronError(aiconfig.off_hint())       # offline AI off and no online AI set up in Goose
+        if self.direct():
+            return self._ask_direct(text)
         env = {**os.environ, "OLLAMA_HOST": self.ollama, "NO_COLOR": "1", "GOOSE_CLI_THEME": "ansi",
                "GOOSE_TELEMETRY_OFF": "1"}
         try:

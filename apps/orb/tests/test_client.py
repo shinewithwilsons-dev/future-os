@@ -293,3 +293,54 @@ def test_stronger_model(home, monkeypatch):
     finally:
         srv.shutdown()
         FakeOllama.models = ["qwen3:0.6b"]
+
+
+class ChatOllama(FakeOllama):
+    """An Ollama that answers /api/chat in a stream, with a stray think block."""
+    def do_POST(self):
+        body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        FakeOllama.posts.append((self.path, body))
+        if self.path != "/api/chat":
+            return super().do_POST()
+        self.send_response(200)
+        self.end_headers()
+        for piece in ("<think></think>", "Hello", " there."):
+            self.wfile.write((json.dumps({"message": {"role": "assistant", "content": piece}, "done": False}) + "\n").encode())
+        self.wfile.write((json.dumps({"message": {"content": ""}, "done": True}) + "\n").encode())
+
+
+def test_light_model_answers_without_goose(home, goose, monkeypatch, tmp_path):
+    path, log = goose
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "cfg"))
+    from future_orb import aiconfig
+    monkeypatch.setattr(aiconfig, "memory_gb", lambda meminfo=None: 4.0)
+    aiconfig.set_mode("on") if hasattr(aiconfig, "set_mode") else aiconfig._save({"offline": "on"})
+    gc = aiconfig.goose_config_file()
+    gc.parent.mkdir(parents=True, exist_ok=True)
+    gc.write_text(aiconfig.goose_config(aiconfig.SMALL, 4.0))
+    FakeOllama.models, FakeOllama.posts, FakeOllama.loaded = ["qwen3:0.6b"], [], True
+    srv = HTTPServer(("127.0.0.1", 0), ChatOllama)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        c = UltronClient(goose=path, ollama=f"http://127.0.0.1:{srv.server_port}")
+        assert c.direct()
+        assert c.ask("hi") == "Hello there."
+        assert not log.exists()                                    # Goose was not used
+        sent = [b for p, b in FakeOllama.posts if p == "/api/chat"][0]
+        assert sent["model"] == "qwen3:0.6b" and sent["think"] is False and sent["options"]["num_ctx"] == 2048
+        assert [m["role"] for m in sent["messages"]] == ["system", "user"]
+        c.ask("and again")
+        sent = [b for p, b in FakeOllama.posts if p == "/api/chat"][-1]
+        assert [m["role"] for m in sent["messages"]] == ["system", "user", "assistant", "user"]
+    finally:
+        srv.shutdown()
+
+
+def test_bigger_model_still_uses_goose(home, monkeypatch, tmp_path):
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "cfg"))
+    from future_orb import aiconfig
+    gc = aiconfig.goose_config_file()
+    gc.parent.mkdir(parents=True, exist_ok=True)
+    gc.write_text(aiconfig.goose_config(aiconfig.BIG, 8.0))
+    monkeypatch.setattr(aiconfig, "current", lambda installed=None: aiconfig.BIG)
+    assert not UltronClient(ollama="http://127.0.0.1:9").direct()
