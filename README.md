@@ -27,9 +27,8 @@ The user manual is in [docs/user-manual.md](docs/user-manual.md).
 ## Building the ISO
 
 You need a Debian 13 machine or virtual machine with about 25 GB free.
-See [kit/desktop/README.md](kit/desktop/README.md). The kit expects the
-apps copied into `config/includes.chroot/opt/`; the README in that folder
-explains how. A desktop build downloads several
+See [kit/desktop/README.md](kit/desktop/README.md). Run `kit/sync-apps.sh` first to copy the
+apps into the kit. A desktop build downloads several
 gigabytes and takes one to two hours.
 
 ## Running the tests

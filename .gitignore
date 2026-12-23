@@ -12,3 +12,4 @@ _metadata/
 output/
 chroot/
 cache/
+kit/desktop/config/includes.chroot/opt/future-*/
