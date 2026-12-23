@@ -13,3 +13,5 @@ libxcb-render-util0
 libxcb-util1
 libxcb-xkb1
 libxkbcommon-x11-0
+# Future Music: sound engine (equaliser, crossfade)
+libmpv2

@@ -5,6 +5,7 @@ No accounts, no API keys. Online songs come through yt-dlp, radio from radio-bro
 from __future__ import annotations
 
 import hashlib
+from html import escape
 import os
 import sys
 import time
@@ -14,13 +15,17 @@ from pathlib import Path
 from PySide6.QtCore import QObject, QSize, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import (QAction, QColor, QFont, QIcon, QKeySequence, QPainter, QPainterPath, QPixmap,
                            QShortcut)
-from PySide6.QtWidgets import (QAbstractItemView, QApplication, QComboBox, QFrame, QHBoxLayout, QHeaderView,
+from PySide6.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QComboBox, QDialog,
+                               QDialogButtonBox, QFrame, QGridLayout, QHBoxLayout, QHeaderView,
                                QInputDialog, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMenu,
                                QMessageBox, QPushButton, QSlider, QStackedWidget, QTabWidget, QToolButton,
                                QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 
 from . import __version__
 from . import look as _look
+from .engine import BANDS, PRESETS, filter_chain, make_engine
+from .icons import icon, pixmap
+from .mpris import Mpris
 from .library import Library, downloads_dir, music_dir
 from .queue import ALL, ONE, OFF, Queue
 from .sources import (Archive, Lyrics, Online, Podcasts, Radio, Track, cover_bytes, download_url, fmt_time,
@@ -37,7 +42,10 @@ YOUTUBE_WARNING = ("Songs from YouTube are played the same way Spotube and simil
 GENRES = ["Pop", "Rock", "Dance", "Hip hop", "Jazz", "Classical", "Chill", "Country", "Metal", "News", "80s", "90s"]
 
 STYLE = f"""
-QMainWindow, QWidget#main {{ background: {BG}; color: {TEXT}; }}
+QMainWindow, QWidget#main, QDialog {{ background: {BG}; color: {TEXT}; }}
+QCheckBox {{ color: {TEXT}; }}
+QDialogButtonBox QPushButton {{ background: {CARD}; color: {TEXT}; border: 1px solid #2c313b; border-radius: 6px; padding: 6px 16px; }}
+QDialogButtonBox QPushButton:default {{ background: {ACCENT}; color: #111; border: none; }}
 QWidget {{ color: {TEXT}; }}
 QFrame#side {{ background: #0c0e12; }}
 QFrame#bar {{ background: {PANEL}; border-top: 1px solid #262a33; }}
@@ -143,7 +151,7 @@ def rounded(pix: QPixmap, size: int, radius: int = 8) -> QPixmap:
     return out
 
 
-def placeholder(size: int, text: str = "♪", colour: str = "#2a2f3a") -> QPixmap:
+def placeholder(size: int, kind: str = "music", colour: str = "#2a2f3a") -> QPixmap:
     pix = QPixmap(size, size)
     pix.fill(Qt.transparent)
     p = QPainter(pix)
@@ -151,11 +159,8 @@ def placeholder(size: int, text: str = "♪", colour: str = "#2a2f3a") -> QPixma
     p.setBrush(QColor(colour))
     p.setPen(Qt.NoPen)
     p.drawRoundedRect(0, 0, size, size, 8, 8)
-    p.setPen(QColor(DIM))
-    f = QFont()
-    f.setPixelSize(int(size * 0.42))
-    p.setFont(f)
-    p.drawText(pix.rect(), Qt.AlignCenter, text)
+    g = max(12, int(size * 0.45))
+    p.drawPixmap((size - g) // 2, (size - g) // 2, pixmap(kind, DIM, g, 2.0))
     p.end()
     return pix
 
@@ -193,7 +198,10 @@ class Art(QObject):
         if src in self.mem:
             cb(rounded(self.mem[src], size))
             return
-        cb(placeholder(size, "📻" if t.source == "radio" else "♪"))
+        kind = {"radio": "radio", "podcast": "podcast", "archive": "album"}.get(t.source, "music")
+        if t.extra.get("folder") and t.source == "online":
+            kind = "album"
+        cb(placeholder(size, kind))
         if not src:
             return
         if src in self.waiting:
@@ -310,133 +318,202 @@ class Cards(QListWidget):
 
 # ---------------------------------------------------------------- the player
 class Player(QObject):
-    """Plays one song at a time through Qt Multimedia. Online songs are looked up first (on a worker)."""
+    """Plays songs through two audio engines, so one song can fade into the next.
+    Online songs are looked up first (on a worker); local, radio, free-album and podcast links play directly."""
     track_changed = Signal(object)
     position = Signal(float, float)       # seconds, duration
     playing = Signal(bool)
     message = Signal(str)
     ended = Signal()
 
-    def __init__(self, online: Online, library: Library, jobs: Jobs, parent=None, youtube=lambda: True) -> None:
+    def __init__(self, online: Online, library: Library, jobs: Jobs, parent=None, youtube=lambda: True,
+                 engines: tuple | None = None) -> None:
         super().__init__(parent)
-        from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
-        self.QMediaPlayer = QMediaPlayer
         self.online, self.library, self.jobs = online, library, jobs
-        self.out = QAudioOutput(self)
-        self.mp = QMediaPlayer(self)
-        self.mp.setAudioOutput(self.out)
-        self.mp.positionChanged.connect(lambda ms: self.position.emit(ms / 1000, self.duration()))
-        self.mp.playbackStateChanged.connect(lambda s: self.playing.emit(s == QMediaPlayer.PlayingState))
-        self.mp.mediaStatusChanged.connect(self._status)
-        self.mp.errorOccurred.connect(self._error)
+        self.engines = list(engines or (make_engine(self), make_engine(self)))
+        self.cur = self.engines[0]
+        for e in self.engines:
+            e.position.connect(lambda sec, e=e: e is self.cur and self.position.emit(sec, self.duration()))
+            e.playing.connect(lambda on, e=e: e is self.cur and self.playing.emit(on))
+            e.ended.connect(lambda e=e: e is self.cur and not self.fading and self.ended.emit())
+            e.failed.connect(lambda text, e=e: e is self.cur and self._error(text))
         self.track: Track | None = None
         self.token = 0
-        self.urls: dict[str, tuple[str, float]] = {}      # stream URL cache, they expire after a few hours
+        self.urls: dict[str, tuple[str, dict, float]] = {}   # stream address cache; they expire after a few hours
         self.retried = False
         self.youtube = youtube
+        self.vol = 0.8
+        self.fading = False
+        self.fade = QTimer(self)
+        self.fade.setInterval(50)
+        self.fade.timeout.connect(self._fade_step)
+        self.fade_from = None
+        self.fade_t0 = 0.0
+        self.fade_len = 0.0
+
+    @property
+    def has_filters(self) -> bool:
+        return self.cur.has_filters
 
     def duration(self) -> float:
-        d = self.mp.duration() / 1000
+        d = self.cur.duration()
         return d if d > 0 else float(self.track.duration if self.track else 0)
 
+    def time(self) -> float:
+        return self.cur.time()
+
+    def is_playing(self) -> bool:
+        return self.cur.is_playing()
+
     def set_volume(self, v: float) -> None:
-        self.out.setVolume(max(0.0, min(1.0, v)))
+        self.vol = max(0.0, min(1.0, v))
+        if not self.fading:
+            self.cur.set_volume(self.vol)
+
+    def set_filters(self, af: str) -> None:
+        for e in self.engines:
+            e.set_filters(af)
+
+    # ------------------------------------------------------------ choosing what to open
+    def ready(self, t: Track) -> tuple[str, dict] | None:
+        """The address to open for a song right now, or None if it still has to be looked up."""
+        saved = self.library.downloaded(t)
+        if saved:
+            return str(saved), {}
+        if t.source == "local":
+            return t.ref, {}
+        if t.source in ("radio", "archive", "podcast"):
+            return t.ref, {}
+        hit = self.urls.get(t.key)
+        if hit and time.time() - hit[2] < 3 * 3600:
+            return hit[0], hit[1]
+        return None
 
     def load(self, t: Track, start: bool = True) -> None:
+        self._stop_fade()
         self.token += 1
         token = self.token
         self.track = t
         self.retried = False
-        self.mp.stop()
+        self.cur.stop()
+        self.cur.set_volume(self.vol)
         self.track_changed.emit(t)
-        if t.source == "local":
-            self._set(QUrl.fromLocalFile(t.ref), start)
-        elif t.source in ("radio", "archive", "podcast"):
-            saved = self.library.downloaded(t)
-            self._set(QUrl.fromLocalFile(str(saved)) if saved else QUrl(t.ref), start)
-        else:
-            saved = self.library.downloaded(t)
-            if saved:
-                self._set(QUrl.fromLocalFile(str(saved)), start)
-                return
-            if not self.youtube():
-                self.message.emit("Songs from YouTube are turned off. Turn them on in the Music menu.")
-                self.playing.emit(False)
-                QTimer.singleShot(1500, lambda: token == self.token and self.ended.emit())
-                return
-            hit = self.urls.get(t.key)
-            if hit and time.time() - hit[1] < 3 * 3600:
-                self._set(QUrl(hit[0]), start)
-                return
-            self.message.emit("Loading…")
+        addr = self.ready(t)
+        if addr:
+            self.cur.load(addr[0], addr[1], start)
+            return
+        if not self.youtube():
+            self.message.emit("Songs from YouTube are turned off. Turn them on in the Music menu.")
+            self.playing.emit(False)
+            QTimer.singleShot(1500, lambda: token == self.token and self.ended.emit())
+            return
+        self.message.emit("Loading…")
 
-            def done(res, err):
-                if token != self.token:
-                    return                       # the user moved on meanwhile
-                if err:
-                    self.message.emit(friendly(err))
-                    self.playing.emit(False)
-                    QTimer.singleShot(2500, lambda: token == self.token and self.ended.emit())
-                    return
-                self.urls[t.key] = (res[0], time.time())
-                self._set(QUrl(res[0]), start)
-                self.message.emit("")
-            self.jobs.run(self.online.stream, done, t)
+        def done(res, err):
+            if token != self.token:
+                return                       # the user moved on meanwhile
+            if err:
+                self.message.emit(friendly(err))
+                self.playing.emit(False)
+                QTimer.singleShot(2500, lambda: token == self.token and self.ended.emit())
+                return
+            self.urls[t.key] = (res[0], res[1], time.time())
+            self.cur.load(res[0], res[1], start)
+            self.message.emit("")
+        self.jobs.run(self.online.stream, done, t)
 
     def prefetch(self, t: Track | None) -> None:
-        """Look up the next online song early, so it starts straight away."""
-        if not t or t.source != "online" or not self.youtube() or t.key in self.urls or self.library.downloaded(t):
+        """Look up the next online song early, so it starts (or fades in) straight away."""
+        if not t or t.source != "online" or not self.youtube() or self.ready(t):
             return
 
         def done(res, err):
             if res:
-                self.urls[t.key] = (res[0], time.time())
+                self.urls[t.key] = (res[0], res[1], time.time())
         self.jobs.run(self.online.stream, done, t)
 
-    def _set(self, url: QUrl, start: bool) -> None:
-        self.mp.setSource(url)
-        if start:
-            self.mp.play()
+    # ------------------------------------------------------------ crossfade
+    def crossfade_to(self, t: Track, seconds: float) -> bool:
+        """Start the next song quietly on the other engine and fade between them. False if it isn't ready yet."""
+        addr = self.ready(t)
+        if not addr or self.fading or len(self.engines) < 2:
+            return False
+        old = self.cur
+        new = self.engines[1] if old is self.engines[0] else self.engines[0]
+        self.token += 1
+        self.track = t
+        self.retried = False
+        new.set_volume(0.0)
+        new.load(addr[0], addr[1], True)
+        self.fading, self.fade_from, self.cur = True, old, new
+        self.fade_t0, self.fade_len = time.monotonic(), max(1.0, seconds)
+        self.fade.start()
+        self.track_changed.emit(t)
+        return True
 
-    def _status(self, s) -> None:
-        if s == self.QMediaPlayer.EndOfMedia:
-            self.ended.emit()
+    def _fade_step(self) -> None:
+        k = min(1.0, (time.monotonic() - self.fade_t0) / self.fade_len)
+        self.cur.set_volume(self.vol * k)
+        if self.fade_from is not None:
+            self.fade_from.set_volume(self.vol * (1 - k))
+        if k >= 1.0:
+            self._stop_fade()
 
-    def _error(self, err, text) -> None:
-        if err == self.QMediaPlayer.NoError:
-            return
+    def _stop_fade(self) -> None:
+        if self.fade.isActive():
+            self.fade.stop()
+        if self.fade_from is not None:
+            self.fade_from.stop()
+            self.fade_from = None
+        if self.fading:
+            self.fading = False
+            self.cur.set_volume(self.vol)
+
+    # ------------------------------------------------------------ errors and controls
+    def _error(self, text: str) -> None:
         t = self.track
         if t and t.source == "online" and not self.retried and not self.library.downloaded(t):
-            self.retried = True                  # the address may have expired: look it up again
-            self.urls.pop(t.key, None)
-            pos = self.mp.position()
+            self.urls.pop(t.key, None)       # the address may have expired: look it up again
+            pos = self.cur.time()
             self.load(t)
             self.retried = True
-            if pos > 0:
-                QTimer.singleShot(1500, lambda: self.mp.setPosition(pos))
+            if pos > 1:
+                QTimer.singleShot(2000, lambda: self.cur.seek(pos))
             return
         self.message.emit(f"Can't play this: {text or 'unknown error'}")
         token = self.token
         QTimer.singleShot(2500, lambda: token == self.token and self.ended.emit())
 
     def toggle(self) -> None:
-        if self.mp.playbackState() == self.QMediaPlayer.PlayingState:
-            self.mp.pause()
+        if self.cur.is_playing():
+            self.cur.pause()
+            if self.fade_from is not None:
+                self._stop_fade()
         elif self.track:
-            self.mp.play()
+            self.cur.play()
 
     def seek(self, sec: float) -> None:
-        if self.mp.isSeekable():
-            self.mp.setPosition(int(sec * 1000))
+        self._stop_fade()
+        self.cur.seek(sec)
 
     def stop(self) -> None:
         self.token += 1
-        self.mp.stop()
+        self._stop_fade()
+        for e in self.engines:
+            e.stop()
+
+    def close(self) -> None:
+        self.stop()
+        for e in self.engines:
+            e.close()
 
 
 # ---------------------------------------------------------------- the window
-def nav_button(text: str) -> QPushButton:
-    b = QPushButton(text)
+def nav_button(text: str, ic: str = "") -> QPushButton:
+    b = QPushButton("  " + text)
+    if ic:
+        b.setIcon(icon(ic, DIM, TEXT, TEXT))
+        b.setIconSize(QSize(20, 20))
     b.setObjectName("nav")
     b.setCheckable(True)
     b.setAutoExclusive(True)
@@ -444,9 +521,10 @@ def nav_button(text: str) -> QPushButton:
     return b
 
 
-def tool(text: str, tip: str, checkable: bool = False) -> QToolButton:
+def tool(ic: str, tip: str, checkable: bool = False, size: int = 20) -> QToolButton:
     b = QToolButton()
-    b.setText(text)
+    b.setIcon(icon(ic, DIM, TEXT, ACCENT))
+    b.setIconSize(QSize(size, size))
     b.setToolTip(tip)
     b.setAccessibleName(tip)
     b.setCheckable(checkable)
@@ -458,7 +536,7 @@ def tool(text: str, tip: str, checkable: bool = False) -> QToolButton:
 class MusicWindow(QMainWindow):
     def __init__(self, library: Library | None = None, online: Online | None = None, radio: Radio | None = None,
                  lyrics: Lyrics | None = None, folders: list[Path] | None = None, archive: Archive | None = None,
-                 podcasts: Podcasts | None = None) -> None:
+                 podcasts: Podcasts | None = None, engines: tuple | None = None, mpris: bool = True) -> None:
         super().__init__()
         self.setWindowTitle(APP)
         self.setWindowIcon(QIcon.fromTheme("future-music", QIcon.fromTheme("multimedia-audio-player")))
@@ -475,7 +553,12 @@ class MusicWindow(QMainWindow):
         self.jobs = Jobs(self)
         self.art = Art(self.jobs, self)
         self.queue = Queue()
-        self.player = Player(self.online, self.lib, self.jobs, self, youtube=self.youtube_on)
+        self.player = Player(self.online, self.lib, self.jobs, self, youtube=self.youtube_on, engines=engines)
+        self.radio_busy = False
+        self.crossfade_secs = 0
+        self.artist_name = ""
+        self.mpris = Mpris(self)
+        self.mpris.command.connect(self._remote)
         self.local: list[Track] = []
         self.lyric_lines: list[tuple[float, str]] = []
         self.lyric_at = -1
@@ -501,8 +584,12 @@ class MusicWindow(QMainWindow):
         self._keys()
         self.player.set_volume(self.lib.get("volume", 0.8))
         self.volume.setValue(int(self.lib.get("volume", 0.8) * 100))
+        self.apply_sound()
         self.go("home")
         self.refresh_local()
+        if mpris:
+            self.mpris.start()
+        self.mpris.update(volume=self.player.vol, shuffle=self.queue.shuffle, loop=self.queue.repeat)
 
     # ------------------------------------------------------------ layout
     def _sidebar(self) -> QFrame:
@@ -511,13 +598,20 @@ class MusicWindow(QMainWindow):
         v = QVBoxLayout(side)
         v.setContentsMargins(12, 18, 12, 12)
         v.setSpacing(2)
-        logo = QLabel(f"<span style='color:{ACCENT}; font-size:22px'>●</span>&nbsp; <b style='font-size:17px'>Future Music</b>")
-        v.addWidget(logo)
+        logo = QHBoxLayout()
+        mark = QLabel()
+        app_icon = QIcon.fromTheme("future-music")
+        mark.setPixmap(app_icon.pixmap(28, 28) if not app_icon.isNull() else pixmap("music", ACCENT, 26))
+        logo.addWidget(mark)
+        logo.addWidget(QLabel("<b style='font-size:17px'>Future Music</b>"))
+        logo.addStretch()
+        v.addLayout(logo)
         v.addSpacing(14)
         self.navs: dict[str, QPushButton] = {}
-        for key, text in [("home", "⌂   Home"), ("search", "⌕   Search"), ("radio", "📻  Radio"), ("podcasts", "🎙  Podcasts"),
-                          ("liked", "♥   Liked songs"), ("downloads", "⤓   Downloads"), ("files", "🗀   Your files")]:
-            b = nav_button(text)
+        for key, text, ic in [("home", "Home", "home"), ("search", "Search", "search"), ("radio", "Radio", "radio"),
+                              ("podcasts", "Podcasts", "podcast"), ("liked", "Liked songs", "liked"),
+                              ("downloads", "Downloads", "downloads"), ("files", "Your files", "folder")]:
+            b = nav_button(text, ic)
             b.clicked.connect(lambda _=False, k=key: self.go(k))
             self.navs[key] = b
             v.addWidget(b)
@@ -527,7 +621,7 @@ class MusicWindow(QMainWindow):
         lab.setStyleSheet("font-size: 11px; letter-spacing: 1px;")
         row.addWidget(lab)
         row.addStretch()
-        add = tool("+", "New playlist")
+        add = tool("plus", "New playlist", size=16)
         add.setFixedSize(26, 26)
         add.clicked.connect(self.new_playlist)
         row.addWidget(add)
@@ -582,7 +676,8 @@ class MusicWindow(QMainWindow):
         txt.addWidget(self.now_artist)
         txt.addStretch()
         left.addLayout(txt)
-        self.like_btn = tool("♡", "Like (Ctrl+L)", True)
+        self.like_btn = tool("heart", "Like (Ctrl+L)", True)
+        self.like_btn.setIcon(self._heart_icon())
         self.like_btn.clicked.connect(self.toggle_like)
         left.addWidget(self.like_btn)
         lw = QWidget()
@@ -594,13 +689,14 @@ class MusicWindow(QMainWindow):
         mid.setSpacing(2)
         btns = QHBoxLayout()
         btns.addStretch()
-        self.shuffle_btn = tool("⤮", "Shuffle", True)
-        self.prev_btn = tool("⏮", "Previous (Ctrl+Left)")
-        self.play_btn = tool("▶", "Play or pause (Space)")
+        self.shuffle_btn = tool("shuffle", "Shuffle", True)
+        self.prev_btn = tool("previous", "Previous (Ctrl+Left)", size=22)
+        self.play_btn = tool("play", "Play or pause (Space)", size=22)
+        self.play_btn.setIcon(icon("play", "#111111"))
         self.play_btn.setObjectName("play")
         self.play_btn.setFixedSize(40, 40)
-        self.next_btn = tool("⏭", "Next (Ctrl+Right)")
-        self.repeat_btn = tool("↻", "Repeat: off", True)
+        self.next_btn = tool("next", "Next (Ctrl+Right)", size=22)
+        self.repeat_btn = tool("repeat", "Repeat: off", True)
         for b in (self.shuffle_btn, self.prev_btn, self.play_btn, self.next_btn, self.repeat_btn):
             btns.addWidget(b)
         btns.addStretch()
@@ -618,14 +714,17 @@ class MusicWindow(QMainWindow):
         h.addLayout(mid, 1)
         # right side
         rt = QHBoxLayout()
-        self.dl_btn = tool("⤓", "Download for offline")
-        self.lyrics_btn = tool("❝", "Lyrics", True)
-        self.queue_btn = tool("☰", "Up next", True)
+        self.dl_btn = tool("download", "Download for offline")
+        self.sound_btn = tool("equaliser", "Sound: equaliser, crossfade and even volume")
+        self.lyrics_btn = tool("lyrics", "Lyrics", True)
+        self.queue_btn = tool("queue", "Up next", True)
+        self.vol_icon = QLabel()
+        self.vol_icon.setPixmap(pixmap("volume", DIM, 18))
         self.volume = QSlider(Qt.Horizontal)
         self.volume.setRange(0, 100)
         self.volume.setFixedWidth(110)
         self.volume.setAccessibleName("Volume")
-        for w in (self.dl_btn, self.lyrics_btn, self.queue_btn, QLabel("🔈"), self.volume):
+        for w in (self.dl_btn, self.sound_btn, self.lyrics_btn, self.queue_btn, self.vol_icon, self.volume):
             rt.addWidget(w)
         rw = QWidget()
         rw.setLayout(rt)
@@ -726,11 +825,13 @@ class MusicWindow(QMainWindow):
         for key, title, sub in [("liked", "Liked songs", "Songs and stations you've liked. Press ♡ on anything."),
                                 ("downloads", "Downloads", f"Songs saved to play offline, in {downloads_dir()}."),
                                 ("files", "Your files", "Music files on this PC."),
-                                ("playlist", "Playlist", ""), ("folder", "Album", "")]:
+                                ("playlist", "Playlist", ""), ("folder", "Album", ""), ("artist", "Artist", "")]:
             w, v = self._page(title, sub)
             bar = QHBoxLayout()
-            play = QPushButton("▶  Play", objectName="primary")
-            shuf = QPushButton("⤮  Shuffle", objectName="pill")
+            play = QPushButton("Play", objectName="primary")
+            play.setIcon(icon("play", "#111111"))
+            shuf = QPushButton("Shuffle", objectName="pill")
+            shuf.setIcon(icon("shuffle", TEXT))
             bar.addWidget(play)
             bar.addWidget(shuf)
             if key == "folder":
@@ -744,8 +845,21 @@ class MusicWindow(QMainWindow):
                 rescan = QPushButton("Look again", objectName="pill")
                 rescan.clicked.connect(self.refresh_local)
                 bar.addWidget(rescan)
+            if key == "artist":
+                radio = QPushButton("Artist radio", objectName="pill")
+                radio.setIcon(icon("song-radio", TEXT))
+                radio.clicked.connect(lambda: self.artist_name and self.song_radio(
+                    Track("online", "", "", self.artist_name, "", 0, "", {})))
+                bar.addWidget(radio)
             bar.addStretch()
             v.addLayout(bar)
+            if key == "artist":
+                self.artist_albums_label = QLabel("Albums", objectName="h2")
+                v.addWidget(self.artist_albums_label)
+                self.artist_albums = Cards(self.art)
+                self.artist_albums.play_from.connect(lambda ts, i: self.open_folder(ts[i]))
+                v.addWidget(self.artist_albums)
+                v.addWidget(QLabel("Songs", objectName="h2"))
             lst = TrackList(self.art)
             v.addWidget(lst, 1)
             info = QLabel("", objectName="dim")
@@ -768,7 +882,10 @@ class MusicWindow(QMainWindow):
         p = self.player
         p.track_changed.connect(self._on_track)
         p.position.connect(self._on_position)
-        p.playing.connect(lambda on: self.play_btn.setText("⏸" if on else "▶"))
+        p.playing.connect(lambda on: self.play_btn.setIcon(icon("pause" if on else "play", "#111111")))
+        p.playing.connect(lambda on: self.mpris.update(status="Playing" if on else ("Paused" if self.player.track else "Stopped")))
+        self.sound_btn.clicked.connect(self.sound_dialog)
+        self.now_artist.linkActivated.connect(lambda _l: self.player.track and self.open_artist(self.player.track.artist))
         p.message.connect(self._status)
         p.ended.connect(lambda: self.next(auto=True))
         self.play_btn.clicked.connect(p.toggle)
@@ -806,6 +923,13 @@ class MusicWindow(QMainWindow):
         self.yt_action.setChecked(self.youtube_on())
         self.yt_action.toggled.connect(self.set_youtube)
         m.addAction(self.yt_action)
+        self.auto_action = QAction("Keep playing similar songs when the queue ends", self, checkable=True)
+        self.auto_action.setChecked(self.autoplay_on())
+        self.auto_action.toggled.connect(self._set_autoplay)
+        m.addAction(self.auto_action)
+        a = QAction("Sound…", self)
+        a.triggered.connect(self.sound_dialog)
+        m.addAction(a)
         m.addSeparator()
         a = QAction("About Future Music", self)
         a.triggered.connect(self.about)
@@ -1037,7 +1161,12 @@ class MusicWindow(QMainWindow):
         self.sub_btn.setVisible(True)
         self._show_follow()
         self.stack.setCurrentWidget(w)
-        fn = self.pods.open if pod else self.archive.open
+        if folder.source == "online":
+            fn = lambda f: self.online.playlist(f.extra.get("url") or f.ref)[1]
+        elif folder.source == "local":
+            fn = lambda f: [t for t in self.local if t.album == f.album and (not f.artist or t.artist == f.artist)]
+        else:
+            fn = self.pods.open if pod else self.archive.open
 
         def done(res, err):
             if self.folder_track is not folder:
@@ -1050,8 +1179,9 @@ class MusicWindow(QMainWindow):
                 folder.title, folder.artist, folder.art = res[0].album, res[0].artist, res[0].art
                 w.title_label.setText(folder.title)
             w.list.set_tracks(res)
-            w.info.setText(("Free to play and download, from the Internet Archive." if not pod else
-                            f"{len(res)} episodes, newest first.") if res else "Nothing to play here.")
+            about = {"podcast": f"{len(res)} episodes, newest first.", "archive":
+                     "Free to play and download, from the Internet Archive."}.get(folder.source, f"{len(res)} songs.")
+            w.info.setText(about if res else "Nothing to play here.")
         self.jobs.run(fn, done, folder)
 
     def _show_follow(self) -> None:
@@ -1061,6 +1191,8 @@ class MusicWindow(QMainWindow):
         if f.source == "podcast":
             on = any(t.ref == f.ref for t in self.followed())
             self.sub_btn.setText("✓  Following" if on else "＋  Follow")
+        elif f.source == "local":
+            self.sub_btn.setVisible(False)
         else:
             self.sub_btn.setText("＋  Save as playlist")
 
@@ -1106,15 +1238,18 @@ class MusicWindow(QMainWindow):
 
     def next(self, auto: bool = False) -> None:
         t = self.queue.next(auto=auto)
+        if t is None and self.autoplay_on() and self.youtube_on() and self.queue.current:
+            self.extend_with_radio(self.queue.current, then_play=True)
+            return
         if t is None:
             self.player.stop()
-            self.play_btn.setText("▶")
+            self.play_btn.setIcon(icon("play", "#111111"))
             return
         self.player.load(t)
         self._show_queue()
 
     def previous(self) -> None:
-        if self.player.mp.position() > 4000:
+        if self.player.time() > 4:
             self.player.seek(0)
             return
         t = self.queue.previous()
@@ -1131,22 +1266,26 @@ class MusicWindow(QMainWindow):
     def _shuffle(self, on: bool) -> None:
         self.queue.set_shuffle(on)
         self.lib.set("shuffle", on)
+        self.mpris.update(shuffle=on)
         self._show_queue()
 
     def _repeat(self) -> None:
         self.queue.cycle_repeat()
         self.lib.set("repeat", self.queue.repeat)
         self._show_repeat()
+        self.mpris.update(loop=self.queue.repeat)
 
     def _show_repeat(self) -> None:
         r = self.queue.repeat
         self.repeat_btn.setChecked(r != OFF)
-        self.repeat_btn.setText("↻¹" if r == ONE else "↻")
+        self.repeat_btn.setIcon(icon("repeat-one" if r == ONE else "repeat", DIM, TEXT, ACCENT))
         self.repeat_btn.setToolTip({OFF: "Repeat: off", ALL: "Repeat: all", ONE: "Repeat: this song"}[r])
 
     def _volume(self, v: int) -> None:
         self.player.set_volume(v / 100)
         self.lib.set("volume", v / 100)
+        self.vol_icon.setPixmap(pixmap("volume-off" if v == 0 else "volume", DIM, 18))
+        self.mpris.update(volume=v / 100)
 
     def _seek_done(self) -> None:
         self.dragging = False
@@ -1156,11 +1295,16 @@ class MusicWindow(QMainWindow):
 
     def _on_track(self, t: Track) -> None:
         self.now_title.setText(t.title)
-        self.now_artist.setText(t.artist or {"radio": "Live radio", "local": "On this PC"}.get(t.source, ""))
+        if t.artist and t.source in ("online", "local", "archive"):
+            self.now_artist.setText(f"<a href='artist' style='color:{DIM}; text-decoration:none'>{escape(t.artist)}</a>")
+            self.now_artist.setToolTip(f"Go to {t.artist}")
+        else:
+            self.now_artist.setText(escape(t.artist or {"radio": "Live radio", "local": "On this PC"}.get(t.source, "")))
+            self.now_artist.setToolTip("")
         self.setWindowTitle(f"{t.title} — {t.artist} · {APP}" if t.artist else f"{t.title} · {APP}")
         self.art.get(t, 60, self.now_art.setPixmap)
         self.like_btn.setChecked(self.lib.is_liked(t))
-        self.like_btn.setText("♥" if self.like_btn.isChecked() else "♡")
+        self.like_btn.setIcon(self._heart_icon())
         self.dl_btn.setEnabled(t.source in SAVABLE)
         live = t.source == "radio" or t.extra.get("live")
         self.seek.setEnabled(not live)
@@ -1171,8 +1315,14 @@ class MusicWindow(QMainWindow):
         self._load_lyrics(t)
         upcoming = self.queue.upcoming()
         self.player.prefetch(upcoming[0] if upcoming else None)
+        art = t.art if t.art.startswith(("http://", "https://")) else ""
+        self.mpris.set_track(t, t.duration, art)
+        if self.autoplay_on() and self.youtube_on() and len(upcoming) < 2 and t.source != "radio" and not self.queue.repeat == ALL:
+            self.extend_with_radio(t)
 
     def _on_position(self, sec: float, dur: float) -> None:
+        self.mpris.state["position"] = sec
+        self._maybe_crossfade(sec, dur)
         self.t_now.setText(fmt_time(sec))
         if dur > 0 and self.seek.isEnabled():
             self.t_end.setText(fmt_time(dur))
@@ -1182,6 +1332,248 @@ class MusicWindow(QMainWindow):
             i = line_at(self.lyric_lines, sec)
             if i != self.lyric_at:
                 self._highlight(i)
+
+    # ------------------------------------------------------------ sound
+    def sound(self) -> dict:
+        s = self.lib.get("sound", {}) or {}
+        gains = list(s.get("gains") or [0] * len(BANDS))
+        return {"preset": s.get("preset", "Flat"), "gains": (gains + [0] * len(BANDS))[:len(BANDS)],
+                "even": bool(s.get("even", False)), "crossfade": int(s.get("crossfade", 0))}
+
+    def apply_sound(self, s: dict | None = None) -> None:
+        s = s or self.sound()
+        self.crossfade_secs = int(s["crossfade"])
+        self.player.set_filters(filter_chain(s["gains"], s["even"]))
+
+    def sound_dialog(self) -> None:
+        cur = self.sound()
+        d = QDialog(self)
+        d.setWindowTitle("Sound")
+        d.setStyleSheet(STYLE)
+        v = QVBoxLayout(d)
+        top = QHBoxLayout()
+        top.addWidget(QLabel("Equaliser"))
+        preset = QComboBox()
+        preset.addItems(list(PRESETS) + ["Custom"])
+        top.addWidget(preset, 1)
+        v.addLayout(top)
+        grid = QGridLayout()
+        sliders = []
+        for i, f in enumerate(BANDS):
+            sl = QSlider(Qt.Vertical)
+            sl.setRange(-12, 12)
+            sl.setValue(int(round(cur["gains"][i])))
+            sl.setFixedHeight(150)
+            label = f"{f // 1000}k" if f >= 1000 else str(f)
+            sl.setAccessibleName(f"{label} Hz")
+            sl.setToolTip(f"{label} Hz")
+            grid.addWidget(sl, 0, i, Qt.AlignHCenter)
+            grid.addWidget(QLabel(label, objectName="dim"), 1, i, Qt.AlignHCenter)
+            sliders.append(sl)
+        v.addLayout(grid)
+        even = QCheckBox("Even volume (stops songs being much louder or quieter than each other)")
+        even.setChecked(cur["even"])
+        v.addWidget(even)
+        cf = QHBoxLayout()
+        cf.addWidget(QLabel("Crossfade between songs"))
+        fade = QSlider(Qt.Horizontal)
+        fade.setRange(0, 12)
+        fade.setValue(cur["crossfade"])
+        fade_label = QLabel()
+        fade.valueChanged.connect(lambda n: fade_label.setText("Off" if n == 0 else f"{n} s"))
+        fade_label.setText("Off" if cur["crossfade"] == 0 else f"{cur['crossfade']} s")
+        cf.addWidget(fade, 1)
+        cf.addWidget(fade_label)
+        v.addLayout(cf)
+        bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        v.addWidget(bb)
+        busy = [False]
+
+        def now() -> dict:
+            return {"preset": preset.currentText(), "gains": [s.value() for s in sliders],
+                    "even": even.isChecked(), "crossfade": fade.value()}
+
+        def pick(name: str) -> None:
+            if name in PRESETS:
+                busy[0] = True
+                for sl, g in zip(sliders, PRESETS[name]):
+                    sl.setValue(int(round(g)))
+                busy[0] = False
+            self.apply_sound(now())
+
+        def moved(_n=0) -> None:
+            if busy[0]:
+                return
+            preset.blockSignals(True)
+            preset.setCurrentText("Custom")
+            preset.blockSignals(False)
+            self.apply_sound(now())
+        preset.setCurrentText(cur["preset"] if cur["preset"] in PRESETS else "Custom")
+        preset.currentTextChanged.connect(pick)
+        for sl in sliders:
+            sl.valueChanged.connect(moved)
+        even.toggled.connect(lambda _on: self.apply_sound(now()))
+        bb.accepted.connect(d.accept)
+        bb.rejected.connect(d.reject)
+        self._sound_dialog = d
+        if d.exec() == QDialog.Accepted:
+            self.lib.set("sound", now())
+        self.apply_sound()
+
+    def _maybe_crossfade(self, sec: float, dur: float) -> None:
+        secs = self.crossfade_secs
+        t = self.player.track
+        if secs <= 0 or dur <= 0 or self.player.fading or not t or t.source in ("radio", "podcast") or t.extra.get("live"):
+            return
+        if dur - sec > secs or dur < secs * 3 or self.queue.repeat == ONE:
+            return
+        up = self.queue.upcoming()
+        if not up:
+            return
+        if self.player.crossfade_to(up[0], secs):
+            self.queue.next(auto=True)
+            self._show_queue()
+
+    # ------------------------------------------------------------ song radio and autoplay
+    def autoplay_on(self) -> bool:
+        return bool(self.lib.get("autoplay", True))
+
+    def _set_autoplay(self, on: bool) -> None:
+        self.lib.set("autoplay", on)
+
+    def song_radio(self, seed: Track) -> None:
+        """Play this song, then songs like it."""
+        if not self.youtube_on():
+            self._status("Song radio uses YouTube, which is turned off in the Music menu.")
+            return
+        self._status(f"Starting radio from {seed.title or seed.artist}…")
+
+        def done(res, err):
+            if err or not res:
+                self._status(friendly(err) if err else "Couldn't find songs like this one.")
+                return
+            first = [seed] if seed.title else []
+            self.play_list(first + res, 0, shuffle=False)
+            self._status("")
+        self.jobs.run(self.online.radio, done, seed)
+
+    def extend_with_radio(self, seed: Track, then_play: bool = False) -> None:
+        """Autoplay: when the queue is about to run out, add songs like the one playing."""
+        if self.radio_busy:
+            return
+        self.radio_busy = True
+
+        def done(res, err):
+            self.radio_busy = False
+            have = {t.key for t in self.queue.tracks}
+            res = [t for t in (res or []) if t.key not in have]
+            if not res:
+                if then_play:
+                    self.player.stop()
+                    self.play_btn.setIcon(icon("play", "#111111"))
+                return
+            self.queue.add(res[:15])
+            self._show_queue()
+            if then_play:
+                self.next(auto=False)
+        self.jobs.run(self.online.radio, done, seed)
+
+    # ------------------------------------------------------------ artist page
+    def open_artist(self, name: str) -> None:
+        if not name:
+            return
+        self.artist_name = name
+        self.page_key = "artist"
+        w = self.pages["artist"]
+        w.title_label.setText(name)
+        w.list.set_tracks([])
+        self.artist_albums.set_tracks([])
+        self.artist_albums.hide()
+        self.artist_albums_label.hide()
+        w.info.setText("Loading…")
+        for b in self.navs.values():
+            b.setAutoExclusive(False)
+            b.setChecked(False)
+            b.setAutoExclusive(True)
+        self.stack.setCurrentWidget(w)
+        low = name.lower()
+        mine = [t for t in self.local if low in (t.artist or "").lower()]
+        albums: dict[str, Track] = {}
+        for t in mine:
+            if t.album and t.album not in albums:
+                albums[t.album] = Track("local", f"album:{t.album}", t.album, t.artist, t.album, 0, t.art, {"folder": True})
+        local_albums = list(albums.values())
+
+        yt = self.youtube_on()           # read here: the library can only be used on this thread
+
+        def find(n):
+            out = {"songs": [], "albums": []}
+            if yt:
+                try:
+                    out = self.online.artist(n)
+                except Exception:
+                    pass
+            try:
+                out["albums"] += [a for a in self.archive.search(n, limit=6) if low in (a.artist or "").lower()]
+            except Exception:
+                pass
+            return out
+
+        def done(res, err):
+            if getattr(self, "artist_name", "") != name:
+                return
+            res = res or {"songs": [], "albums": []}
+            songs = mine + [t for t in res["songs"] if t.key not in {m.key for m in mine}]
+            al = local_albums + res["albums"]
+            w.list.set_tracks(songs)
+            self.artist_albums.set_tracks(al)
+            self.artist_albums.setVisible(bool(al))
+            self.artist_albums_label.setVisible(bool(al))
+            w.info.setText("" if songs or al else (friendly(err) if err else f"Nothing found for {name}."))
+        self.jobs.run(find, done, name)
+
+    # ------------------------------------------------------------ desktop media controls (MPRIS)
+    def _remote(self, cmd: str, arg) -> None:
+        p = self.player
+        if cmd == "toggle":
+            p.toggle()
+        elif cmd == "play":
+            if not p.is_playing():
+                if p.track:
+                    p.toggle()
+                elif self.queue.current:
+                    p.load(self.queue.current)
+        elif cmd == "pause":
+            if p.is_playing():
+                p.toggle()
+        elif cmd == "stop":
+            p.stop()
+            self.mpris.update(status="Stopped")
+        elif cmd == "next":
+            self.next()
+        elif cmd == "previous":
+            self.previous()
+        elif cmd == "seek_by":
+            p.seek(max(0.0, p.time() + float(arg)))
+            self.mpris.seeked(p.time())
+        elif cmd == "seek_to":
+            p.seek(float(arg))
+            self.mpris.seeked(float(arg))
+        elif cmd == "volume":
+            self.volume.setValue(int(max(0.0, min(1.0, float(arg))) * 100))
+        elif cmd == "shuffle":
+            self.shuffle_btn.setChecked(bool(arg))
+        elif cmd == "loop":
+            for _ in range(3):
+                if self.queue.repeat == arg:
+                    break
+                self._repeat()
+        elif cmd == "raise":
+            self.showNormal()
+            self.raise_()
+            self.activateWindow()
+        elif cmd == "quit":
+            self.close()
 
     def _status(self, msg: str) -> None:
         if msg:
@@ -1288,8 +1680,18 @@ class MusicWindow(QMainWindow):
     # ------------------------------------------------------------ song menu, likes, playlists, downloads
     def fill_menu(self, menu: QMenu, tracks: list, index: int) -> None:
         one = tracks[0]
+        if one.extra.get("folder"):
+            menu.addAction(icon("album", TEXT), "Open", lambda: self.open_folder(one))
+            return
         menu.addAction("Play next", lambda: (self.queue.add_next(tracks), self._after_add(tracks, "next")))
         menu.addAction("Add to queue", lambda: (self.queue.add(tracks), self._after_add(tracks, "queue")))
+        if one.source != "radio" and self.youtube_on():
+            menu.addAction(icon("song-radio", TEXT), "Start song radio", lambda: self.song_radio(one))
+        if one.artist and one.source in ("online", "local", "archive"):
+            menu.addAction(icon("artist", TEXT), f"Go to {one.artist}", lambda: self.open_artist(one.artist))
+        if one.album and one.source == "local":
+            menu.addAction(icon("album", TEXT), f"Go to album “{one.album}”", lambda: self.open_folder(
+                Track("local", f"album:{one.album}", one.album, one.artist, one.album, 0, one.art, {"folder": True})))
         menu.addSeparator()
         liked = self.lib.is_liked(one)
         menu.addAction("Remove from Liked songs" if liked else "Add to Liked songs",
@@ -1326,10 +1728,14 @@ class MusicWindow(QMainWindow):
             self.lib.like(t, on)
         if self.player.track and self.player.track.key in {t.key for t in tracks}:
             self.like_btn.setChecked(on)
-            self.like_btn.setText("♥" if on else "♡")
+            self.like_btn.setIcon(self._heart_icon())
         if self.page_key == "liked":
             self.go("liked")
         self._status("Added to Liked songs." if on else "Removed from Liked songs.")
+
+    def _heart_icon(self) -> QIcon:
+        on = self.like_btn.isChecked()
+        return icon("heart-filled" if on else "heart", ACCENT if on else DIM, ACCENT if on else TEXT, ACCENT)
 
     def toggle_like(self) -> None:
         t = self.player.track
@@ -1450,7 +1856,8 @@ class MusicWindow(QMainWindow):
         QDesktopServices.openUrl(QUrl.fromLocalFile(str(path)))
 
     def closeEvent(self, e) -> None:
-        self.player.stop()
+        self.mpris.stop()
+        self.player.close()
         self.jobs.shutdown()
         self.lib.close()
         super().closeEvent(e)

@@ -123,6 +123,54 @@ class Online:
         entries = info.get("entries") or [info]
         return info.get("title") or "Imported playlist", [t for t in (self._track(e or {}) for e in entries) if t]
 
+    def radio(self, seed: Track, limit: int = 25) -> list[Track]:
+        """Songs like this one, from YouTube's own mix for it (no account). The seed itself is left out."""
+        vid = seed.ref if seed.source == "online" else ""
+        if not vid:
+            hits = self.search(f"{seed.artist} {seed.title}".strip(), limit=1)
+            if not hits:
+                return []
+            vid = hits[0].ref
+        _name, tracks = self.playlist(f"https://www.youtube.com/watch?v={vid}&list=RD{vid}")
+        out, seen = [], {vid}
+        for t in tracks:
+            if t.ref not in seen and (t.duration == 0 or t.duration <= 15 * 60):
+                seen.add(t.ref)
+                out.append(t)
+        return out[:limit]
+
+    def artist(self, name: str) -> dict:
+        """{'songs': [...], 'albums': [...]} for an artist, from YouTube Music's public search."""
+        out = {"songs": [], "albums": []}
+        q = urllib.parse.quote_plus(name)
+        try:
+            with self.ydl(self._opts(extract_flat="in_playlist", skip_download=True, playlistend=20)) as y:
+                info = y.extract_info(f"https://music.youtube.com/search?q={q}#songs", download=False) or {}
+            out["songs"] = [t for t in (self._track(e or {}) for e in info.get("entries") or []) if t]
+        except Exception:
+            pass
+        if not out["songs"]:
+            out["songs"] = self.search(name, limit=20)
+        low = name.lower()
+        mine = [t for t in out["songs"] if low in t.artist.lower()]
+        if len(mine) >= 5:
+            out["songs"] = mine
+        try:
+            with self.ydl(self._opts(extract_flat="in_playlist", skip_download=True, playlistend=12)) as y:
+                info = y.extract_info(f"https://music.youtube.com/search?q={q}#albums", download=False) or {}
+            for e in info.get("entries") or []:
+                url = (e or {}).get("url") or ""
+                if "list=" not in url and "/browse/" not in url:
+                    continue
+                artist, title = split_title(e.get("title") or "", e.get("channel") or e.get("uploader") or name)
+                thumbs = e.get("thumbnails") or []
+                out["albums"].append(Track("online", url, title, artist or name, "", 0,
+                                           thumbs[-1].get("url") if thumbs else "",
+                                           {"folder": True, "playlist": True, "url": url}))
+        except Exception:
+            pass
+        return out
+
     def stream(self, track: Track) -> tuple[str, dict]:
         """A direct audio URL for the player, plus any HTTP headers it needs."""
         with self.ydl(self._opts(format="bestaudio[ext=m4a]/bestaudio/best", noplaylist=True)) as y:

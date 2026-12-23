@@ -288,9 +288,13 @@ Future Music plays music from the internet, free albums, live radio, podcasts an
 - **Search:** type a song, artist or album and press Enter. Double-click a result to play it. Songs from your own files come first, then songs from YouTube, then free albums from the Internet Archive (double-click an album to see its songs).
 - **Radio:** thousands of live stations from the free radio-browser.info directory. Pick a genre or a country, or search by name.
 - **Podcasts:** search for a show, or paste its RSS link. Press **Follow** to keep it under Podcasts.
-- **Lyrics:** press the ❝ button. When the lyrics are synced they follow the song, and clicking a line jumps to it. Lyrics come from LRCLIB.
-- **Up next:** press ☰ to see the queue. Right-click any song for **Play next** or **Add to queue**.
-- **Liked songs and playlists:** press ♡ to like a song or station. Make playlists with **+** in the sidebar, or paste a link to a public playlist into **Import playlist link**.
+- **Lyrics:** press the lyrics button (a speech bubble) in the bottom bar. When the lyrics are synced they follow the song, and clicking a line jumps to it. Lyrics come from LRCLIB.
+- **Up next:** press the queue button to see what plays next. Right-click any song for **Play next** or **Add to queue**.
+- **Liked songs and playlists:** press the heart to like a song or station. Make playlists with **+** in the sidebar, or paste a link to a public playlist into **Import playlist link**.
+- **Song radio and autoplay:** right-click a song and choose **Start song radio** to hear songs like it. When the queue runs out, Future Music keeps playing similar songs. Turn this off in the **Music** menu with **Keep playing similar songs when the queue ends**.
+- **Artists and albums:** click the artist's name in the bottom bar, or right-click a song and choose **Go to** the artist. The artist page shows their songs, their albums and an **Artist radio** button.
+- **Sound:** press the sliders button in the bottom bar, or choose **Sound** in the Music menu. Pick an equaliser preset such as Bass boost, Vocal or Small speakers, or move the ten sliders yourself. **Even volume** stops one song being much louder than the next. **Crossfade** blends the end of a song into the start of the next one (up to 12 seconds).
+- **Media keys:** the play, pause and skip keys on your keyboard or headphones work, even when Future Music is in the background. The song also shows in the desktop's sound menu and on the lock screen.
 - **Offline:** right-click a song and choose **Download for offline**. Songs are saved as .m4a files in Music › Future Music and play without the internet. Please only download music you have the right to keep.
 - **Your files:** Future Music finds songs in your Music folder. Use **Choose folders** to add more.
 - **Keys:** Space plays or pauses, Ctrl+Right and Ctrl+Left skip, Ctrl+L likes, Ctrl+F searches.

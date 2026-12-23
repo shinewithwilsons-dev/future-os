@@ -289,7 +289,8 @@ def test_youtube_switch(tmp_path, monkeypatch):
     app = QApplication.instance() or QApplication([])
     lib = Library(tmp_path / "lib.db")
     w = MusicWindow(lib, Online(FakeYDL), Radio(lambda u, p=None: [], base="https://r"), Lyrics(lambda u, p=None: {}),
-                    [tmp_path], Archive(archive_get), Podcasts(pod_get, lambda url: FEED))
+                    [tmp_path], Archive(archive_get), Podcasts(pod_get, lambda url: FEED), engines=fake_engines(),
+                    mpris=False)
     assert w.youtube_on() and w.yt_action.isChecked()             # on by default (John's choice)
     w.set_youtube(False)
     assert not w.youtube_on()
@@ -327,7 +328,7 @@ def test_window_smoke(tmp_path, monkeypatch):
     lib.set("youtube", True)
     _wav(music / "Local - Song.wav")
     w = MusicWindow(lib, Online(FakeYDL), Radio(radio_get, base="https://r"), Lyrics(lyr_get), [music],
-                    Archive(archive_get), Podcasts(pod_get, lambda url: FEED))
+                    Archive(archive_get), Podcasts(pod_get, lambda url: FEED), engines=fake_engines(), mpris=False)
     w.show()
 
     def wait(cond, ms=3000):
@@ -361,7 +362,7 @@ def test_window_smoke(tmp_path, monkeypatch):
     w._on_position(2.5, 200)
     assert w.lyric_at == 1
     w.toggle_like()
-    assert lib.is_liked(w.player.track) and w.like_btn.text() == "♥"
+    assert lib.is_liked(w.player.track) and w.like_btn.isChecked()
     w.go("liked")
     assert len(w.pages["liked"].list.tracks) == 1
     w.go("radio")
@@ -375,4 +376,155 @@ def test_window_smoke(tmp_path, monkeypatch):
     assert w.queue_view.count() >= 1
     w.go("home")
     assert len(w.recent_cards.tracks) >= 1
+    w.close()
+
+
+# ---------------------------------------------------------------- sound engine, media keys, crossfade, radio, artist
+def fake_engines():
+    from future_music.engine import Engine
+
+    class FakeEngine(Engine):
+        has_filters = True
+
+        def __init__(self):
+            super().__init__()
+            self.url, self.vol, self.af, self.on, self.pos = "", 1.0, "", False, 0.0
+
+        def load(self, url, headers=None, start=True):
+            self.url, self.on = url, start
+            self.playing.emit(start)
+
+        def play(self):
+            self.on = True
+            self.playing.emit(True)
+
+        def pause(self):
+            self.on = False
+            self.playing.emit(False)
+
+        def stop(self):
+            self.url, self.on = "", False
+
+        def seek(self, sec):
+            self.pos = sec
+
+        def time(self):
+            return self.pos
+
+        def is_playing(self):
+            return self.on
+
+        def set_volume(self, v):
+            self.vol = v
+
+        def set_filters(self, af):
+            self.af = af
+    return FakeEngine(), FakeEngine()
+
+
+def test_filter_chain_and_presets():
+    from future_music.engine import BANDS, PRESETS, filter_chain
+    assert filter_chain([0] * len(BANDS), False) == ""
+    assert all(len(g) == len(BANDS) for g in PRESETS.values())
+    af = filter_chain(PRESETS["Bass boost"], True)
+    assert af.startswith("lavfi=[") and "equalizer=f=31" in af and "dynaudnorm" in af and "alimiter" in af
+
+
+def test_mpv_engine_plays_with_filters(tmp_path):
+    pytest.importorskip("mpv")
+    from PySide6.QtCore import QCoreApplication
+    from future_music.engine import MpvEngine, PRESETS, filter_chain
+    app = QCoreApplication.instance() or QCoreApplication([])
+    try:
+        e = MpvEngine(ao="null")
+    except Exception as err:          # no libmpv here
+        pytest.skip(str(err))
+    _wav(tmp_path / "a.wav")
+    ended = []
+    e.ended.connect(lambda: ended.append(1))
+    e.set_filters(filter_chain(PRESETS["Rock"], True))
+    e.load(str(tmp_path / "a.wav"))
+    import time
+    end = time.time() + 8
+    while time.time() < end and not ended:
+        app.processEvents()
+        time.sleep(0.02)
+    e.close()
+    assert ended
+
+
+def test_mpris_handle():
+    from future_music.mpris import Mpris, PLAYER, PROPS, ROOT
+    m = Mpris()
+    got = []
+    m.command.connect(lambda c, a: got.append((c, a)))
+    m.set_track(Track("online", "abc", "Tune", "Artist A", "", 200), 200, "https://x/a.jpg")
+    m.update(status="Playing")
+    sig, (props,) = m.handle(PROPS, "GetAll", (PLAYER,))
+    assert props["PlaybackStatus"] == ("s", "Playing")
+    assert props["Metadata"][1]["xesam:title"] == ("s", "Tune")
+    assert props["Metadata"][1]["mpris:length"] == ("x", 200_000_000)
+    assert m.handle(PROPS, "Get", (ROOT, "Identity"))[1] == (("s", "Future Music"),)
+    m.handle(PLAYER, "PlayPause")
+    m.handle(PLAYER, "Next")
+    m.handle(PLAYER, "Seek", (5_000_000,))
+    m.handle(PROPS, "Set", (PLAYER, "Volume", ("d", 1.5)))
+    m.handle(PROPS, "Set", (PLAYER, "LoopStatus", ("s", "Track")))
+    assert got == [("toggle", None), ("next", None), ("seek_by", 5.0), ("volume", 1.0), ("loop", "one")]
+    assert m.update(status="Playing") == {}                      # nothing changed, nothing sent
+    with pytest.raises(KeyError):
+        m.handle(PLAYER, "Nope")
+
+
+def test_crossfade_radio_autoplay_artist(tmp_path, monkeypatch):
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    monkeypatch.setenv("HOME", str(tmp_path))
+    from PySide6.QtWidgets import QApplication
+    from future_music.app import Art, MusicWindow
+    monkeypatch.setattr(Art, "_load", lambda self, src: None)
+    app = QApplication.instance() or QApplication([])
+    lib = Library(tmp_path / "lib.db")
+    lib.set("sound", {"preset": "Rock", "gains": [4, 3, 2, 0, -1, -1, 0, 2, 3, 4], "even": True, "crossfade": 6})
+    engines = fake_engines()
+    w = MusicWindow(lib, Online(FakeYDL), Radio(lambda u, p=None: [], base="https://r"), Lyrics(lambda u, p=None: {}),
+                    [tmp_path], Archive(archive_get), Podcasts(pod_get, lambda url: FEED), engines=engines, mpris=False)
+
+    def wait(cond, ms=3000):
+        import time
+        end = time.time() + ms / 1000
+        while time.time() < end and not cond():
+            app.processEvents()
+            time.sleep(0.01)
+        return cond()
+
+    assert "equalizer" in engines[0].af and engines[0].af == engines[1].af and w.crossfade_secs == 6
+    a = Track("archive", "https://a/1.mp3", "One", "Band", "", 200)
+    b = Track("archive", "https://a/2.mp3", "Two", "Band", "", 200)
+    w.play_list([a, b], 0, shuffle=False)
+    assert engines[0].url == "https://a/1.mp3"
+    w._on_position(100, 200)
+    assert w.player.track is a                                     # too early to fade
+    w._on_position(195, 200)
+    assert w.player.track is b and w.player.fading and engines[1].url == "https://a/2.mp3"
+    assert w.queue.current is b and w.player.cur is engines[1]
+    assert wait(lambda: not w.player.fading, 8000)
+    assert engines[0].url == "" and abs(engines[1].vol - w.player.vol) < 1e-6
+    # autoplay: the last song in the queue brings in songs like it
+    assert wait(lambda: len(w.queue.upcoming()) == 2)
+    assert [t.ref for t in w.queue.upcoming()] == ["p1", "p2"]
+    # song radio from a menu
+    w.song_radio(Track("online", "abc", "Tune", "Artist A"))
+    assert wait(lambda: w.player.track and w.player.track.ref == "abc")
+    assert [t.ref for t in w.queue.upcoming()][:2] == ["p1", "p2"]
+    # artist page: songs from search, plus the local and free albums
+    w.open_artist("Artist A")
+    assert wait(lambda: len(w.pages["artist"].list.tracks) >= 1)
+    assert w.pages["artist"].title_label.text() == "Artist A"
+    # desktop media keys
+    w._remote("volume", 0.3)
+    assert w.volume.value() == 30
+    w._remote("loop", "one")
+    assert w.queue.repeat == ONE
+    w._remote("pause", None)
+    assert not w.player.is_playing()
     w.close()

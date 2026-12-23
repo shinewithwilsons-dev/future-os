@@ -43,9 +43,11 @@ Persistent=true
 WantedBy=timers.target
 UNIT
 systemctl enable future-music-update.timer
-# Build check: the app, yt-dlp and mutagen must import, and the window must open offscreen.
+# Build check: the app, yt-dlp, mutagen, mpv and jeepney must import, the sound engine must start,
+# and the window must open offscreen.
 QT_QPA_PLATFORM=offscreen HOME=/tmp/future-music-check /opt/future-apps/venv/bin/python - <<PY
-import yt_dlp, mutagen
+import yt_dlp, mutagen, jeepney, mpv
+from future_music.engine import MpvEngine
 from PySide6.QtWidgets import QApplication
 from future_music.app import MusicWindow
 from future_music.library import Library
@@ -53,7 +55,8 @@ from pathlib import Path
 import tempfile
 app = QApplication([])
 d = Path(tempfile.mkdtemp())
-w = MusicWindow(Library(d / "lib.db"), folders=[d])
+e1, e2 = MpvEngine(ao="null"), MpvEngine(ao="null")
+w = MusicWindow(Library(d / "lib.db"), folders=[d], engines=(e1, e2), mpris=False)
 w.show(); app.processEvents(); w.close()
 print("Future Music check OK, yt-dlp", yt_dlp.version.__version__)
 PY
