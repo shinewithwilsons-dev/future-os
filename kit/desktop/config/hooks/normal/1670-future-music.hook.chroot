@@ -1,0 +1,60 @@
+#!/bin/sh
+# Future Music: stream and download music, internet radio, synced lyrics and local files.
+# No accounts or API keys: online songs via yt-dlp, radio from radio-browser.info, lyrics from LRCLIB.
+# Downloads use ffmpeg (studio.list). yt-dlp is updated weekly, because the sites it reads change often.
+set -e
+/opt/future-apps/venv/bin/pip install --no-cache-dir /opt/future-music
+ln -sf /opt/future-apps/venv/bin/future-music /usr/local/bin/future-music
+cat > /usr/share/applications/future-music.desktop <<DESK
+[Desktop Entry]
+Type=Application
+Name=Future Music
+GenericName=Music Player
+Comment=Stream and download music, listen to radio and your own songs, with synced lyrics
+Exec=future-music %F
+Icon=future-music
+Categories=AudioVideo;Audio;Player;
+Keywords=music;songs;radio;lyrics;playlist;stream;
+MimeType=audio/mpeg;audio/mp4;audio/x-m4a;audio/flac;audio/x-flac;audio/ogg;audio/opus;audio/x-wav;audio/wav;audio/aac;
+StartupWMClass=future-music
+DESK
+cat > /etc/systemd/system/future-music-update.service <<UNIT
+[Unit]
+Description=Update the online music engine (yt-dlp) for Future Music
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+Nice=10
+ExecStart=/opt/future-apps/venv/bin/pip install --no-cache-dir --upgrade --upgrade-strategy only-if-needed yt-dlp
+UNIT
+cat > /etc/systemd/system/future-music-update.timer <<UNIT
+[Unit]
+Description=Weekly update of the online music engine for Future Music
+
+[Timer]
+OnBootSec=15min
+OnUnitActiveSec=7d
+RandomizedDelaySec=2h
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+UNIT
+systemctl enable future-music-update.timer
+# Build check: the app, yt-dlp and mutagen must import, and the window must open offscreen.
+QT_QPA_PLATFORM=offscreen HOME=/tmp/future-music-check /opt/future-apps/venv/bin/python - <<PY
+import yt_dlp, mutagen
+from PySide6.QtWidgets import QApplication
+from future_music.app import MusicWindow
+from future_music.library import Library
+from pathlib import Path
+import tempfile
+app = QApplication([])
+d = Path(tempfile.mkdtemp())
+w = MusicWindow(Library(d / "lib.db"), folders=[d])
+w.show(); app.processEvents(); w.close()
+print("Future Music check OK, yt-dlp", yt_dlp.version.__version__)
+PY
+rm -rf /tmp/future-music-check

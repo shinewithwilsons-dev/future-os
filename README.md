@@ -13,6 +13,7 @@ The user manual is in [docs/user-manual.md](docs/user-manual.md).
 | `apps/studio` | Future Studio: Photo, Vector, Cut, PDF, Layout, Sound, Motion and Design |
 | `apps/control` | Control Centre: settings, apps, hardware, snapshots, backup and the assistant |
 | `apps/welcome` | First-run setup and the shared Future OS look |
+| `apps/music` | Future Music: online songs, radio, lyrics and your own files, with no accounts or API keys |
 | `apps/orb` | The Ultron assistant button (runs Goose with an offline model through Ollama) |
 | `apps/pilot` | Screen control for Ultron, with approval for every action |
 | `apps/link` | Phone link (KDE Connect) with Ultron shortcuts |

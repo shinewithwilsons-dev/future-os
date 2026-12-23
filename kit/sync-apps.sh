@@ -3,7 +3,7 @@
 set -e
 here=$(cd "$(dirname "$0")/.." && pwd)
 opt="$here/kit/desktop/config/includes.chroot/opt"
-for app in archive control link office orb pilot shield studio welcome; do
+for app in archive control link music office orb pilot shield studio welcome; do
     rm -rf "$opt/future-$app"
     cp -a "$here/apps/$app" "$opt/future-$app"
     find "$opt/future-$app" -name __pycache__ -prune -exec rm -rf {} +

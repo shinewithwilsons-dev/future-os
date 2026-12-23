@@ -281,6 +281,21 @@ Creative apps for pictures, video, sound and design. Each one has its own icon i
 - Reusable components with per-copy text.
 - Link screens, then press **Preview** to click through your prototype.
 
+### Future Music
+
+Future Music plays music from the internet, live radio and your own music files. It needs no account, has no adverts and uses no API keys.
+
+- **Search:** type a song, artist or album and press Enter. Double-click a result to play it. Songs from your own files appear first.
+- **Radio:** thousands of live stations from the free radio-browser.info directory. Pick a genre or a country, or search by name.
+- **Lyrics:** press the ❝ button. When the lyrics are synced they follow the song, and clicking a line jumps to it. Lyrics come from LRCLIB.
+- **Up next:** press ☰ to see the queue. Right-click any song for **Play next** or **Add to queue**.
+- **Liked songs and playlists:** press ♡ to like a song or station. Make playlists with **+** in the sidebar, or paste a link to a public playlist into **Import playlist link**.
+- **Offline:** right-click a song and choose **Download for offline**. Songs are saved as .m4a files in Music › Future Music and play without the internet. Please only download music you have the right to keep.
+- **Your files:** Future Music finds songs in your Music folder. Use **Choose folders** to add more.
+- **Keys:** Space plays or pauses, Ctrl+Right and Ctrl+Left skip, Ctrl+L likes, Ctrl+F searches.
+
+Online songs are found and played with yt-dlp, which updates itself once a week because the sites it reads change often. If online songs stop playing, wait for the next update or restart your PC.
+
 GIMP, Krita and darktable are also installed for people who already know them.
 
 ---
@@ -547,8 +562,10 @@ These files are ZIP or JSON containers, so your work is never locked in.
   - Ollama
   - Goose (Apache-2.0), Ultron's engine
   - Cockpit
+  - yt-dlp and Mutagen (Future Music)
   - many others
 - Each keeps its own licence. You can see them in `/usr/share/doc/` on an installed system.
 - Future PDF's advanced editing uses PyMuPDF, which is licensed under the AGPL.
+- Future Music's radio stations come from radio-browser.info, and its lyrics from LRCLIB. Both are free community services.
 - Steam is installed only when you choose **Get Steam**, and is covered by Valve's own terms.
 - Future OS is not connected with Microsoft, Apple, Google or Adobe. Names of other products are used only to describe compatibility.
