@@ -26,3 +26,11 @@ above=true
 aboverule=2
 fsplevel=0
 fsplevelrule=2
+# 0.6.4: on the first Welcome run (4 GB test) the box still hid behind, and clicking its taskbar
+# button didn't bring it up. Also force it un-minimised, centred, and able to take focus.
+minimize=false
+minimizerule=2
+placement=5
+placementrule=2
+acceptfocus=true
+acceptfocusrule=2

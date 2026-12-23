@@ -60,3 +60,7 @@ assert r.returncode == 2, r
 print("Future Control Centre build check passed")
 PY
 rm -rf "$T"
+
+# 0.6.4: make the snapper config on the first start after installing (the 0.6.3 test only got one
+# after a manual snapshot in Control Centre)
+systemctl enable future-snapshot-setup.service

@@ -42,6 +42,27 @@ class Warmer(QObject):
         self.done.emit(self.client.warm())
 
 
+def keep_awake(on: bool, cookie: int | None = None) -> int | None:
+    """Stop the screen locking while Ultron works (the 0.6.3 test locked mid-answer). Returns the cookie."""
+    try:
+        from PySide6.QtDBus import QDBusConnection, QDBusInterface
+        bus = QDBusConnection.sessionBus()
+        if not bus.isConnected():
+            return None
+        ss = QDBusInterface("org.freedesktop.ScreenSaver", "/ScreenSaver", "org.freedesktop.ScreenSaver", bus)
+        if not ss.isValid():
+            return None
+        if on:
+            reply = ss.call("Inhibit", "future-orb", "Ultron is answering a question")
+            args = reply.arguments()
+            return int(args[0]) if args else None
+        if cookie is not None:
+            ss.call("UnInhibit", cookie)
+    except Exception:
+        pass
+    return None
+
+
 class Worker(QObject):
     done = Signal(str, bool)
 
@@ -102,6 +123,7 @@ class Panel(QFrame):
         if self.before_ask:
             self.before_ask()
         self.entry.setPlaceholderText("Ultron is thinking…")
+        self._awake = keep_awake(True)
         self._thread = QThread(self)
         self._worker = Worker(self.client, text)
         self._worker.moveToThread(self._thread)
@@ -115,6 +137,8 @@ class Panel(QFrame):
             ok = True       # not a fault: say it in Ultron's voice
         self.say("Ultron" if ok or loading else "Problem", text, "#ffb547" if ok or loading else "#ff6b6b")
         self.entry.setPlaceholderText("Ask Ultron…")
+        keep_awake(False, getattr(self, "_awake", None))
+        self._awake = None
         if loading and self.on_loading:
             self.on_loading()
         if self._thread:
