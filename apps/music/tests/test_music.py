@@ -644,3 +644,49 @@ def test_window_03_features(tmp_path, monkeypatch):
     assert w.command({"cmd": "now"})["say"].startswith(w.player.track.title)
     assert w.command({"cmd": "pause"})["say"] == "Paused." and not w.player.is_playing()
     w.close()
+
+
+def test_mpris_on_a_real_session_bus():
+    """0.6.4 test: MPRIS never started because the threading connection lacks send_and_get_reply."""
+    import shutil
+    import subprocess
+    if not shutil.which("dbus-daemon"):
+        pytest.skip("no dbus-daemon")
+    p = subprocess.Popen(["dbus-daemon", "--session", "--print-address", "--nofork"], stdout=subprocess.PIPE, text=True)
+    addr = p.stdout.readline().strip()
+    old = os.environ.get("DBUS_SESSION_BUS_ADDRESS")
+    os.environ["DBUS_SESSION_BUS_ADDRESS"] = addr
+    try:
+        from PySide6.QtCore import QCoreApplication
+        from future_music.mpris import Mpris
+        app = QCoreApplication.instance() or QCoreApplication([])
+        m = Mpris()
+        got = []
+        m.command.connect(lambda c, a: got.append(c))
+        assert m.start()
+        m.set_track(Track("online", "abc", "Tune", "Artist A", "", 200), 200)
+        names = subprocess.run(["dbus-send", "--session", "--print-reply", "--dest=org.freedesktop.DBus",
+                                "/org/freedesktop/DBus", "org.freedesktop.DBus.ListNames"],
+                               capture_output=True, text=True, env=os.environ).stdout
+        assert "org.mpris.MediaPlayer2.futuremusic" in names
+        out = subprocess.run(["dbus-send", "--session", "--print-reply", "--dest=org.mpris.MediaPlayer2.futuremusic",
+                              "/org/mpris/MediaPlayer2", "org.freedesktop.DBus.Properties.Get",
+                              "string:org.mpris.MediaPlayer2.Player", "string:Metadata"],
+                             capture_output=True, text=True, env=os.environ, timeout=10).stdout
+        assert "Tune" in out
+        subprocess.run(["dbus-send", "--session", "--print-reply", "--dest=org.mpris.MediaPlayer2.futuremusic",
+                        "/org/mpris/MediaPlayer2", "org.mpris.MediaPlayer2.Player.PlayPause"],
+                       capture_output=True, env=os.environ, timeout=10)
+        import time
+        end = time.time() + 3
+        while time.time() < end and not got:
+            app.processEvents()
+            time.sleep(0.02)
+        assert got == ["toggle"]
+        m.stop()
+    finally:
+        if old is None:
+            os.environ.pop("DBUS_SESSION_BUS_ADDRESS", None)
+        else:
+            os.environ["DBUS_SESSION_BUS_ADDRESS"] = old
+        p.terminate()
