@@ -337,6 +337,56 @@ def read_tags(path: Path) -> Track:
     return Track("local", str(path), title, artist, album, dur, str(path))
 
 
+def parse_m3u(text: str, base: Path) -> list[Track]:
+    """Songs in an .m3u / .m3u8 playlist. Local paths are read with their tags; web links become
+    stream entries (played directly, like radio). Missing files are skipped."""
+    out, info = [], None
+    for raw in text.splitlines():
+        line = raw.strip().lstrip("\ufeff")
+        if not line:
+            continue
+        if line.startswith("#EXTINF:"):
+            head, _, title = line[8:].partition(",")
+            try:
+                dur = max(0, int(float(head.split()[0])))
+            except (ValueError, IndexError):
+                dur = 0
+            info = (title.strip(), dur)
+            continue
+        if line.startswith("#"):
+            continue
+        if line.startswith(("http://", "https://")):
+            title, dur = info or (urllib.parse.unquote(line.rsplit("/", 1)[-1]) or line, 0)
+            artist, name = split_title(title)
+            m = re.search(r"(?:youtube\.com/watch\?v=|youtu\.be/)([\w-]{11})", line)
+            if m:
+                out.append(Track("online", m.group(1), name or title, artist, "", dur,
+                                 f"https://i.ytimg.com/vi/{m.group(1)}/hqdefault.jpg", {"url": line}))
+            else:
+                out.append(Track("archive", line, name or title, artist, "", dur, "", {}))
+        else:
+            if line.startswith("file://"):
+                line = urllib.parse.unquote(urllib.parse.urlparse(line).path)
+            p = Path(line.replace("\\", "/"))
+            if not p.is_absolute():
+                p = base / p
+            if p.is_file():
+                out.append(read_tags(p))
+        info = None
+    return out
+
+
+def write_m3u(tracks: list[Track]) -> str:
+    lines = ["#EXTM3U"]
+    for t in tracks:
+        addr = (t.extra.get("url") or f"https://www.youtube.com/watch?v={t.ref}") if t.source == "online" else t.ref
+        if not addr or t.extra.get("folder"):
+            continue
+        lines.append(f"#EXTINF:{int(t.duration or -1)},{t.artist + ' - ' if t.artist else ''}{t.title}")
+        lines.append(addr)
+    return "\n".join(lines) + "\n"
+
+
 def scan(folders: list[Path]) -> list[Track]:
     out, seen = [], set()
     for root in folders:

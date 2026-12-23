@@ -528,3 +528,119 @@ def test_crossfade_radio_autoplay_artist(tmp_path, monkeypatch):
     w._remote("pause", None)
     assert not w.player.is_playing()
     w.close()
+
+
+# ---------------------------------------------------------------- 0.3: playlist files, smart playlists, sleep, mini, keep, Orb
+def test_m3u_round_trip(tmp_path):
+    from future_music.sources import parse_m3u, write_m3u
+    _wav(tmp_path / "a.wav")
+    text = ("#EXTM3U\n#EXTINF:200,Artist A - Tune\nhttps://www.youtube.com/watch?v=abcdefghijk\n"
+            "#EXTINF:-1,Live set\nhttps://archive.org/download/x/set.mp3\na.wav\nmissing.mp3\n")
+    ts = parse_m3u(text, tmp_path)
+    assert [t.source for t in ts] == ["online", "archive", "local"]
+    assert ts[0].ref == "abcdefghijk" and ts[0].artist == "Artist A" and ts[0].duration == 200
+    again = parse_m3u(write_m3u(ts), tmp_path)
+    assert [t.key for t in again] == [t.key for t in ts]
+
+
+def test_smart_playlists(tmp_path, monkeypatch):
+    import time as _t
+    lib = Library(tmp_path / "lib.db")
+    a, b, c = (Track("online", r, r.upper()) for r in ("a", "b", "c"))
+    now = _t.time()
+    for when, t in [(now - 60 * 86400, a), (now - 59 * 86400, a), (now, b), (now, b), (now, b), (now, c)]:
+        lib.remember(t)
+        lib.db.execute("INSERT INTO history VALUES (?, ?)", (when, t.key))
+    lib.like(c)
+    lib.db.execute("INSERT INTO liked VALUES (?, ?)", (a.key, now - 90 * 86400))
+    f = tmp_path / "x.m4a"
+    f.write_bytes(b"x")
+    lib.mark_downloaded(b, f)
+    assert [t.ref for t in lib.smart("most")][:1] == ["b"]
+    assert [t.ref for t in lib.smart("lately")] == ["a"]
+    assert [t.ref for t in lib.smart("liked-month")] == ["c"]
+    assert [t.ref for t in lib.smart("added")] == ["b"]
+    assert lib.downloads_size() == 1
+
+
+def test_window_03_features(tmp_path, monkeypatch):
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    monkeypatch.setenv("XDG_RUNTIME_DIR", str(tmp_path / "run"))
+    monkeypatch.setenv("HOME", str(tmp_path))
+    from PySide6.QtWidgets import QApplication
+    from future_music.app import Art, MusicWindow, send_command
+    monkeypatch.setattr(Art, "_load", lambda self, src: None)
+    app = QApplication.instance() or QApplication([])
+    lib = Library(tmp_path / "lib.db")
+    engines = fake_engines()
+    w = MusicWindow(lib, Online(FakeYDL), Radio(lambda u, p=None: [], base="https://r"), Lyrics(lambda u, p=None: {}),
+                    [tmp_path], Archive(archive_get), Podcasts(pod_get, lambda url: FEED), engines=engines,
+                    mpris=False, serve=True)
+
+    def wait(cond, ms=3000):
+        import time
+        end = time.time() + ms / 1000
+        while time.time() < end and not cond():
+            app.processEvents()
+            time.sleep(0.01)
+        return cond()
+
+    # .m3u in and out
+    m3u = tmp_path / "Party.m3u"
+    m3u.write_text("#EXTM3U\n#EXTINF:100,X - One\nhttps://www.youtube.com/watch?v=p1p1p1p1p1p\n")
+    w.open_m3u(str(m3u))
+    pid = [i for i, n, _c in lib.playlists() if n == "Party"][0]
+    assert len(lib.playlist(pid)) == 1 and w.pages["playlist"].title_label.text() == "Party"
+    w.save_m3u("Party", lib.playlist(pid), str(tmp_path / "out.m3u"))
+    assert "p1p1p1p1p1p" in (tmp_path / "out.m3u").read_text()
+    # smart playlist page
+    w.go("smart:liked-month")
+    assert w.pages["playlist"].title_label.text() == "Liked this month" and w.pages["playlist"].info.text()
+    # stop after this song
+    a = Track("archive", "https://a/1.mp3", "One", "Band", "", 200)
+    b = Track("archive", "https://a/2.mp3", "Two", "Band", "", 200)
+    w.play_list([a, b], 0, shuffle=False)
+    w.stop_after_action.setChecked(True)
+    w.player.ended.emit()
+    assert not w.player.is_playing() and not w.stop_after_action.isChecked() and w.queue.current is b
+    # sleep timer fades out and pauses
+    w.play_list([a, b], 0, shuffle=False)
+    w.set_sleep(30)
+    assert w.sleep_timer.isActive() and "30" in w.sleep_menu.title()
+    w._sleep_now()
+    assert wait(lambda: not w.player.is_playing(), 12000)
+    # mini player follows the song
+    w.play_list([a, b], 0, shuffle=False)
+    w.show_mini()
+    assert w.mini.isVisible() and w.mini.title.text() == "One"
+    w.next()
+    assert w.mini.title.text() == "Two"
+    # keep liked songs downloaded, within the limit
+    lib.set("download_limit_gb", 0.001)                    # 1 MB: room for none
+    lib.like(Track("online", "abc", "Tune", "Artist A", "", 200))
+    assert w.keep_plan() == []
+    lib.set("download_limit_gb", 1.0)
+    assert [t.ref for t in w.keep_plan()] == ["abc"]
+    # the Orb's requests, through the socket
+    lib.like(a)
+    reply = {}
+
+    import json as _json
+    import socket as _so
+    import threading
+    from future_music.app import socket_path
+    assert w.server.isListening() and w.server.fullServerName() == socket_path()
+
+    def ask():                       # the way the Orb does it: a plain Unix socket
+        with _so.socket(_so.AF_UNIX, _so.SOCK_STREAM) as c:
+            c.connect(socket_path())
+            c.sendall(b'{"cmd": "play", "query": "my liked songs"}\n')
+            reply.update(_json.loads(c.makefile().readline()))
+    th = threading.Thread(target=ask)
+    th.start()
+    assert wait(lambda: bool(reply))
+    th.join()
+    assert "liked songs" in reply["say"] and w.player.track.key in {a.key, "online:abc"}
+    assert w.command({"cmd": "now"})["say"].startswith(w.player.track.title)
+    assert w.command({"cmd": "pause"})["say"] == "Paused." and not w.player.is_playing()
+    w.close()

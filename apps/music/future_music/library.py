@@ -149,7 +149,52 @@ class Library:
         self.db.execute("DELETE FROM history")
         self.db.commit()
 
+    # smart playlists, built from what is kept on this PC only
+    SMART = ("most", "added", "lately", "liked-month")
+
+    def smart(self, which: str, local: list[Track] = (), limit: int = 100) -> list[Track]:
+        now = time.time()
+        if which == "most":
+            return self.most_played(limit)
+        if which == "liked-month":
+            keys = [r[0] for r in self.db.execute("SELECT key FROM liked WHERE added > ? ORDER BY added DESC",
+                                                  (now - 30 * 86400,))]
+            return self._tracks(keys)[:limit]
+        if which == "lately":       # songs played at least twice before, but not in the last 30 days
+            keys = [r[0] for r in self.db.execute(
+                "SELECT key FROM history WHERE key NOT LIKE 'radio:%' GROUP BY key "
+                "HAVING MAX(at) < ? AND COUNT(*) >= 2 ORDER BY COUNT(*) DESC LIMIT ?", (now - 30 * 86400, limit))]
+            return self._tracks(keys)
+        if which == "added":        # your files and downloads, newest first
+            dated: dict[str, tuple[float, Track]] = {}
+            for t in local:
+                try:
+                    dated[t.key] = (os.path.getmtime(t.ref), t)
+                except OSError:
+                    pass
+            for key, path in self.db.execute("SELECT key, path FROM downloads").fetchall():
+                t = self.track(key)
+                try:
+                    if t:
+                        dated[key] = (os.path.getmtime(path), t)
+                except OSError:
+                    pass
+            return [t for _d, t in sorted(dated.values(), key=lambda x: -x[0])][:limit]
+        return []
+
     # downloads
+    def download_paths(self) -> list[tuple[str, Path]]:
+        return [(k, Path(p)) for k, p in self.db.execute("SELECT key, path FROM downloads").fetchall()]
+
+    def downloads_size(self) -> int:
+        total = 0
+        for _k, p in self.download_paths():
+            try:
+                total += p.stat().st_size
+            except OSError:
+                pass
+        return total
+
     def downloaded(self, t: Track) -> Path | None:
         row = self.db.execute("SELECT path FROM downloads WHERE key=?", (t.key,)).fetchone()
         if row and Path(row[0]).exists():

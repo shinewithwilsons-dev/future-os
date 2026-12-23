@@ -344,3 +344,43 @@ def test_bigger_model_still_uses_goose(home, monkeypatch, tmp_path):
     gc.write_text(aiconfig.goose_config(aiconfig.BIG, 8.0))
     monkeypatch.setattr(aiconfig, "current", lambda installed=None: aiconfig.BIG)
     assert not UltronClient(ollama="http://127.0.0.1:9").direct()
+
+
+def test_music_commands_parse():
+    from future_orb.music import parse
+    assert parse("Play something relaxing") == {"cmd": "play", "query": "something relaxing"}
+    assert parse("put on some Arctic Monkeys please") == {"cmd": "play", "query": "Arctic Monkeys"}
+    assert parse("play my liked songs") == {"cmd": "play", "query": "my liked songs"}
+    assert parse("pause") == {"cmd": "pause"} and parse("Stop the music.") == {"cmd": "pause"}
+    assert parse("next song") == {"cmd": "next"} and parse("skip") == {"cmd": "next"}
+    assert parse("What's playing?") == {"cmd": "now"} and parse("what song is this") == {"cmd": "now"}
+    assert parse("play a game of chess with me") is None
+    assert parse("why is my PC slow?") is None
+
+
+def test_music_commands_reach_future_music(home, goose, tmp_path, monkeypatch):
+    import socket as so
+    path, log = goose
+    monkeypatch.setenv("XDG_RUNTIME_DIR", str(tmp_path))
+    got = []
+    srv = so.socket(so.AF_UNIX, so.SOCK_STREAM)
+    srv.bind(str(tmp_path / "future-music.sock"))
+    srv.listen(1)
+
+    def serve():
+        conn, _ = srv.accept()
+        with conn:
+            got.append(json.loads(conn.recv(4096).decode()))
+            conn.sendall(b'{"ok": true, "say": "Playing something relaxing."}\n')
+    threading.Thread(target=serve, daemon=True).start()
+    c = UltronClient(goose=path, ollama="http://127.0.0.1:9")
+    assert c.ask("play something relaxing") == "Playing something relaxing."
+    assert got == [{"cmd": "play", "query": "something relaxing"}]
+    assert not log.exists()                       # answered without the AI
+    srv.close()
+    monkeypatch.setenv("FUTURE_ORB_MUSIC", "/nonexistent/future-music")
+    import importlib
+    from future_orb import music
+    importlib.reload(music)
+    assert music.handle("pause") == "Future Music isn't playing anything right now."
+    assert music.handle("play jazz") == "Future Music isn't installed on this PC."

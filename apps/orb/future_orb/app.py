@@ -106,6 +106,8 @@ class Panel(QFrame):
         self.before_ask = None          # set by the orb: make sure the offline AI is loading
         self.say("Ultron", "Hi. Ask me anything. If you let me use Future Pilot, "
                  "I will ask before every click.", "#ffb547")
+        self.say("Tip", "Music: try \u201cplay something relaxing\u201d, \u201cplay my liked songs\u201d, "
+                 "\u201cnext song\u201d or \u201cwhat's playing?\u201d", "#7fd1ff")
         if aiconfig.current() is None and aiconfig.mode() == "auto":
             self.say("Ultron", aiconfig.OFF_HINT, "#9fb3d9")
 

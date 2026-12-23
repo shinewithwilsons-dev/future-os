@@ -11,7 +11,7 @@ import urllib.error
 import urllib.request
 import uuid
 
-from . import aiconfig
+from . import aiconfig, music
 
 GOOSE = os.environ.get("FUTURE_ORB_GOOSE", "goose")
 OLLAMA = os.environ.get("FUTURE_ORB_OLLAMA", "http://127.0.0.1:11434")
@@ -196,6 +196,9 @@ class UltronClient:
         return reply
 
     def ask(self, text: str) -> str:
+        said = music.handle(text)            # "play something relaxing", "pause", "what's playing?"
+        if said is not None:
+            return said
         if aiconfig.managed_goose() and aiconfig.current() is None:
             raise UltronError(aiconfig.off_hint())       # offline AI off and no online AI set up in Goose
         if self.direct():

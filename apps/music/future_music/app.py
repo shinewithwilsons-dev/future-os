@@ -5,6 +5,7 @@ No accounts, no API keys. Online songs come through yt-dlp, radio from radio-bro
 from __future__ import annotations
 
 import hashlib
+import json
 from html import escape
 import os
 import sys
@@ -13,10 +14,11 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from PySide6.QtCore import QObject, QSize, Qt, QTimer, QUrl, Signal
+from PySide6.QtNetwork import QLocalServer, QLocalSocket
 from PySide6.QtGui import (QAction, QColor, QFont, QIcon, QKeySequence, QPainter, QPainterPath, QPixmap,
                            QShortcut)
 from PySide6.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QComboBox, QDialog,
-                               QDialogButtonBox, QFrame, QGridLayout, QHBoxLayout, QHeaderView,
+                               QDialogButtonBox, QFileDialog, QFrame, QGridLayout, QHBoxLayout, QHeaderView,
                                QInputDialog, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMenu,
                                QMessageBox, QPushButton, QSlider, QStackedWidget, QTabWidget, QToolButton,
                                QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
@@ -29,7 +31,7 @@ from .mpris import Mpris
 from .library import Library, downloads_dir, music_dir
 from .queue import ALL, ONE, OFF, Queue
 from .sources import (Archive, Lyrics, Online, Podcasts, Radio, Track, cover_bytes, download_url, fmt_time,
-                      line_at, scan)
+                      line_at, parse_m3u, read_tags, safe_name, scan, write_m3u)
 
 APP = "Future Music"
 ACCENT = "#f26b3a"          # Future OS sunrise
@@ -451,6 +453,28 @@ class Player(QObject):
         self.track_changed.emit(t)
         return True
 
+    def fade_out(self, seconds: float = 8.0) -> None:
+        """Turn the music down slowly, then pause (for the sleep timer)."""
+        self._stop_fade()
+        self.fade_from, self.fading = None, True
+        start = self.vol
+        t0 = time.monotonic()
+        timer = QTimer(self)
+        timer.setInterval(100)
+
+        def step():
+            k = min(1.0, (time.monotonic() - t0) / max(0.5, seconds))
+            self.cur.set_volume(start * (1 - k))
+            if k >= 1.0:
+                timer.stop()
+                timer.deleteLater()
+                self.fading = False
+                if self.cur.is_playing():
+                    self.cur.pause()
+                self.cur.set_volume(self.vol)
+        timer.timeout.connect(step)
+        timer.start()
+
     def _fade_step(self) -> None:
         k = min(1.0, (time.monotonic() - self.fade_t0) / self.fade_len)
         self.cur.set_volume(self.vol * k)
@@ -509,6 +533,55 @@ class Player(QObject):
 
 
 # ---------------------------------------------------------------- the window
+# "play something relaxing": a search for YouTube, or a radio-browser tag when YouTube is off
+MOODS = {"relaxing": {"search": "relaxing chill music", "tag": "chillout"},
+         "chill": {"search": "chill vibes playlist", "tag": "chillout"},
+         "calm": {"search": "calm piano music", "tag": "ambient"},
+         "upbeat": {"search": "upbeat feel good songs", "tag": "pop"},
+         "happy": {"search": "happy feel good songs", "tag": "pop"},
+         "party": {"search": "party dance hits", "tag": "dance"},
+         "workout": {"search": "workout motivation music", "tag": "dance"},
+         "focus": {"search": "focus music for work", "tag": "ambient"},
+         "study": {"search": "lofi study beats", "tag": "lofi"},
+         "sleep": {"search": "sleep music ambient", "tag": "ambient"},
+         "jazz": {"search": "jazz classics", "tag": "jazz"},
+         "classical": {"search": "classical music masterpieces", "tag": "classical"},
+         "rock": {"search": "rock classics", "tag": "rock"}}
+
+
+def socket_path() -> str:
+    """Where Future Music listens for the Orb and for files opened while it runs (only this user can reach it)."""
+    run = os.environ.get("XDG_RUNTIME_DIR") or f"/tmp/future-music-{os.getuid()}"
+    os.makedirs(run, mode=0o700, exist_ok=True)
+    return os.path.join(run, "future-music.sock")
+
+
+def send_command(msg: dict, timeout_ms: int = 3000) -> dict | None:
+    """Ask a running Future Music to do something. None if it isn't running."""
+    sock = QLocalSocket()
+    sock.connectToServer(socket_path())
+    if not sock.waitForConnected(timeout_ms):
+        return None
+    sock.write((json.dumps(msg) + "\n").encode())
+    sock.flush()
+    reply = None
+    if sock.waitForReadyRead(timeout_ms) or sock.canReadLine():
+        try:
+            reply = json.loads(bytes(sock.readLine()).decode() or "{}")
+        except ValueError:
+            reply = {}
+    sock.disconnectFromServer()
+    return reply if reply is not None else {}
+
+
+SMART = [("most", "Most played", "smart-most"), ("added", "Recently added", "smart-added"),
+         ("lately", "Not played lately", "smart-lately"), ("liked-month", "Liked this month", "smart-liked")]
+SMART_EMPTY = {"most": "Songs you play most show up here.",
+               "added": "Songs you download or add to your Music folder show up here, newest first.",
+               "lately": "Songs you used to play, but not in the last month, show up here.",
+               "liked-month": "Songs you've liked in the last 30 days show up here."}
+
+
 def nav_button(text: str, ic: str = "") -> QPushButton:
     b = QPushButton("  " + text)
     if ic:
@@ -533,10 +606,71 @@ def tool(ic: str, tip: str, checkable: bool = False, size: int = 20) -> QToolBut
     return b
 
 
+class MiniPlayer(QWidget):
+    """A small window that stays on top: the cover, the song, and play/pause, previous and next."""
+
+    def __init__(self, win: "MusicWindow") -> None:
+        super().__init__(None, Qt.Window | Qt.WindowStaysOnTopHint)
+        self.win = win
+        self.setWindowTitle("Future Music · mini player")
+        self.setWindowIcon(QIcon.fromTheme("future-music", icon("mini", ACCENT)))
+        self.setObjectName("mini")
+        self.setStyleSheet(STYLE + f"QWidget#mini {{ background: {PANEL}; }}")
+        self.setFixedSize(360, 96)
+        h = QHBoxLayout(self)
+        h.setContentsMargins(10, 10, 10, 10)
+        self.cover = QLabel()
+        self.cover.setFixedSize(72, 72)
+        h.addWidget(self.cover)
+        mid = QVBoxLayout()
+        self.title = QLabel(objectName="title")
+        self.title.setStyleSheet("font-weight: 600;")
+        self.artist = QLabel(objectName="dim")
+        mid.addWidget(self.title)
+        mid.addWidget(self.artist)
+        row = QHBoxLayout()
+        self.prev = tool("previous", "Previous", size=18)
+        self.play = tool("play", "Play or pause", size=20)
+        self.play.setStyleSheet(f"background: {TEXT}; border-radius: 16px;")
+        self.nxt = tool("next", "Next", size=18)
+        self.back = tool("expand", "Back to the full window", size=16)
+        self.like = tool("heart", "Like", size=18)
+        for b in (self.prev, self.play, self.nxt, self.like):
+            row.addWidget(b)
+        row.addStretch()
+        row.addWidget(self.back)
+        mid.addLayout(row)
+        h.addLayout(mid, 1)
+        self.prev.clicked.connect(win.previous)
+        self.nxt.clicked.connect(win.next)
+        self.play.clicked.connect(win.player.toggle)
+        self.like.clicked.connect(lambda: (win.toggle_like(), self.sync()))
+        self.back.clicked.connect(self._back)
+
+    def _back(self) -> None:
+        self.hide()
+        self.win.showNormal()
+        self.win.raise_()
+        self.win.activateWindow()
+
+    def sync(self) -> None:
+        t = self.win.player.track
+        fm = self.title.fontMetrics()
+        self.title.setText(fm.elidedText(t.title if t else "Nothing playing", Qt.ElideRight, 250))
+        self.artist.setText(fm.elidedText((t.artist or "") if t else "", Qt.ElideRight, 250))
+        self.play.setIcon(icon("pause" if self.win.player.is_playing() else "play", "#111111"))
+        liked = bool(t) and self.win.lib.is_liked(t)
+        self.like.setIcon(icon("heart-filled" if liked else "heart", ACCENT if liked else DIM, TEXT))
+        if t:
+            self.win.art.get(t, 72, self.cover.setPixmap)
+        else:
+            self.cover.setPixmap(placeholder(72))
+
+
 class MusicWindow(QMainWindow):
     def __init__(self, library: Library | None = None, online: Online | None = None, radio: Radio | None = None,
                  lyrics: Lyrics | None = None, folders: list[Path] | None = None, archive: Archive | None = None,
-                 podcasts: Podcasts | None = None, engines: tuple | None = None, mpris: bool = True) -> None:
+                 podcasts: Podcasts | None = None, engines: tuple | None = None, mpris: bool = True, serve: bool = False) -> None:
         super().__init__()
         self.setWindowTitle(APP)
         self.setWindowIcon(QIcon.fromTheme("future-music", QIcon.fromTheme("multimedia-audio-player")))
@@ -557,6 +691,12 @@ class MusicWindow(QMainWindow):
         self.radio_busy = False
         self.crossfade_secs = 0
         self.artist_name = ""
+        self.sleep_timer = QTimer(self)
+        self.sleep_timer.setSingleShot(True)
+        self.sleep_timer.timeout.connect(self._sleep_now)
+        self.sleep_at = 0.0
+        self.mini = None
+        self.server = None
         self.mpris = Mpris(self)
         self.mpris.command.connect(self._remote)
         self.local: list[Track] = []
@@ -589,6 +729,13 @@ class MusicWindow(QMainWindow):
         self.refresh_local()
         if mpris:
             self.mpris.start()
+        if serve:
+            self.server = QLocalServer(self)
+            QLocalServer.removeServer(socket_path())
+            if self.server.listen(socket_path()):
+                self.server.newConnection.connect(self._serve)
+        if self.keep_liked_on():
+            QTimer.singleShot(5000, self.sync_keep_liked)
         self.mpris.update(volume=self.player.vol, shuffle=self.queue.shuffle, loop=self.queue.repeat)
 
     # ------------------------------------------------------------ layout
@@ -615,12 +762,26 @@ class MusicWindow(QMainWindow):
             b.clicked.connect(lambda _=False, k=key: self.go(k))
             self.navs[key] = b
             v.addWidget(b)
-        v.addSpacing(16)
+        v.addSpacing(12)
+        lab = QLabel("MADE FOR YOU", objectName="dim")
+        lab.setStyleSheet("font-size: 11px; letter-spacing: 1px;")
+        v.addWidget(lab)
+        for key, text, ic in SMART:
+            b = nav_button(text, ic)
+            b.setStyleSheet("font-size: 13px; padding: 5px 14px;")
+            b.clicked.connect(lambda _=False, k=key: self.go("smart:" + k))
+            self.navs["smart:" + key] = b
+            v.addWidget(b)
+        v.addSpacing(12)
         row = QHBoxLayout()
         lab = QLabel("PLAYLISTS", objectName="dim")
         lab.setStyleSheet("font-size: 11px; letter-spacing: 1px;")
         row.addWidget(lab)
         row.addStretch()
+        imp = tool("import", "Open a playlist file (.m3u)", size=16)
+        imp.setFixedSize(26, 26)
+        imp.clicked.connect(lambda: self.open_m3u())
+        row.addWidget(imp)
         add = tool("plus", "New playlist", size=16)
         add.setFixedSize(26, 26)
         add.clicked.connect(self.new_playlist)
@@ -718,17 +879,19 @@ class MusicWindow(QMainWindow):
         self.sound_btn = tool("equaliser", "Sound: equaliser, crossfade and even volume")
         self.lyrics_btn = tool("lyrics", "Lyrics", True)
         self.queue_btn = tool("queue", "Up next", True)
+        self.mini_btn = tool("mini", "Mini player (Ctrl+M)")
         self.vol_icon = QLabel()
         self.vol_icon.setPixmap(pixmap("volume", DIM, 18))
         self.volume = QSlider(Qt.Horizontal)
         self.volume.setRange(0, 100)
         self.volume.setFixedWidth(110)
         self.volume.setAccessibleName("Volume")
-        for w in (self.dl_btn, self.sound_btn, self.lyrics_btn, self.queue_btn, self.vol_icon, self.volume):
+        for w in (self.dl_btn, self.sound_btn, self.lyrics_btn, self.queue_btn, self.mini_btn, self.vol_icon,
+                  self.volume):
             rt.addWidget(w)
         rw = QWidget()
         rw.setLayout(rt)
-        rw.setFixedWidth(330)
+        rw.setFixedWidth(370)
         h.addWidget(rw)
         return bar
 
@@ -885,6 +1048,9 @@ class MusicWindow(QMainWindow):
         p.playing.connect(lambda on: self.play_btn.setIcon(icon("pause" if on else "play", "#111111")))
         p.playing.connect(lambda on: self.mpris.update(status="Playing" if on else ("Paused" if self.player.track else "Stopped")))
         self.sound_btn.clicked.connect(self.sound_dialog)
+        self.mini_btn.clicked.connect(self.show_mini)
+        p.track_changed.connect(lambda _t: self.mini is not None and self.mini.sync())
+        p.playing.connect(lambda _on: self.mini is not None and self.mini.sync())
         self.now_artist.linkActivated.connect(lambda _l: self.player.track and self.open_artist(self.player.track.artist))
         p.message.connect(self._status)
         p.ended.connect(lambda: self.next(auto=True))
@@ -930,6 +1096,30 @@ class MusicWindow(QMainWindow):
         a = QAction("Sound…", self)
         a.triggered.connect(self.sound_dialog)
         m.addAction(a)
+        a = QAction(icon("import", TEXT), "Open a playlist file (.m3u)…", self)
+        a.triggered.connect(lambda: self.open_m3u())
+        m.addAction(a)
+        m.addSeparator()
+        sleep = m.addMenu(icon("sleep", TEXT), "Sleep timer")
+        self.sleep_menu = sleep
+        for mins in (15, 30, 45, 60, 90):
+            sleep.addAction(f"{mins} minutes", lambda n=mins: self.set_sleep(n))
+        sleep.addSeparator()
+        sleep.addAction("Off", lambda: self.set_sleep(0))
+        self.stop_after_action = QAction(icon("stop-after", TEXT), "Stop after this song", self, checkable=True)
+        self.stop_after_action.setShortcut(QKeySequence("Ctrl+Shift+S"))
+        m.addAction(self.stop_after_action)
+        a = QAction(icon("mini", TEXT), "Mini player", self)
+        a.setShortcut(QKeySequence("Ctrl+M"))
+        a.triggered.connect(self.show_mini)
+        m.addAction(a)
+        self.keep_action = QAction(icon("keep-downloaded", TEXT), "Keep liked songs downloaded", self, checkable=True)
+        self.keep_action.setChecked(bool(self.lib.get("keep_liked", False)))
+        self.keep_action.toggled.connect(self.set_keep_liked)
+        m.addAction(self.keep_action)
+        a = QAction(icon("storage", TEXT), "Space for downloads…", self)
+        a.triggered.connect(self.choose_limit)
+        m.addAction(a)
         m.addSeparator()
         a = QAction("About Future Music", self)
         a.triggered.connect(self.about)
@@ -965,6 +1155,16 @@ class MusicWindow(QMainWindow):
 
     def go(self, key: str) -> None:
         self.page_key = key
+        if key.startswith("smart:"):
+            which = key[6:]
+            w = self.pages["playlist"]
+            w.title_label.setText(dict((k, t) for k, t, _i in SMART)[which])
+            w.list.set_tracks(self.lib.smart(which, self.local))
+            w.info.setText("" if w.list.tracks else SMART_EMPTY[which])
+            self.stack.setCurrentWidget(w)
+            self.pl_list.clearSelection()
+            self.navs[key].setChecked(True)
+            return
         if key.startswith("pl:"):
             pid = int(key[3:])
             w = self.pages["playlist"]
@@ -1237,6 +1437,13 @@ class MusicWindow(QMainWindow):
         self._show_queue()
 
     def next(self, auto: bool = False) -> None:
+        if auto and self.stop_after_action.isChecked():
+            self.stop_after_action.setChecked(False)
+            self.queue.next(auto=False)            # move on, so pressing play starts the next song
+            self.player.stop()
+            self.play_btn.setIcon(icon("play", "#111111"))
+            self._status("Stopped after that song, as you asked.")
+            return
         t = self.queue.next(auto=auto)
         if t is None and self.autoplay_on() and self.youtube_on() and self.queue.current:
             self.extend_with_radio(self.queue.current, then_play=True)
@@ -1428,7 +1635,7 @@ class MusicWindow(QMainWindow):
         if dur - sec > secs or dur < secs * 3 or self.queue.repeat == ONE:
             return
         up = self.queue.upcoming()
-        if not up:
+        if not up or self.stop_after_action.isChecked():
             return
         if self.player.crossfade_to(up[0], secs):
             self.queue.next(auto=True)
@@ -1726,6 +1933,8 @@ class MusicWindow(QMainWindow):
     def _like_many(self, tracks: list, on: bool) -> None:
         for t in tracks:
             self.lib.like(t, on)
+        if on and self.keep_liked_on():
+            QTimer.singleShot(0, self.sync_keep_liked)
         if self.player.track and self.player.track.key in {t.key for t in tracks}:
             self.like_btn.setChecked(on)
             self.like_btn.setIcon(self._heart_icon())
@@ -1773,6 +1982,8 @@ class MusicWindow(QMainWindow):
         m.addAction("Rename…", lambda: self._rename(pid))
         m.addAction("Download all for offline",
                     lambda: self.download([t for t in self.lib.playlist(pid) if t.source in SAVABLE]))
+        m.addAction("Save as a playlist file (.m3u)…", lambda: self.save_m3u(self.lib.playlist_name(pid),
+                                                                              self.lib.playlist(pid)))
         m.addSeparator()
         m.addAction("Delete playlist", lambda: self._delete(pid))
         m.exec(self.pl_list.viewport().mapToGlobal(pos))
@@ -1797,6 +2008,233 @@ class MusicWindow(QMainWindow):
         self.lib.remove_at(pid, index)
         self.refresh_playlists()
         self.go(f"pl:{pid}")
+
+    # ------------------------------------------------------------ playlist files
+    def open_m3u(self, path: str = "") -> None:
+        if not path:
+            path, _f = QFileDialog.getOpenFileName(self, "Open a playlist file", str(music_dir()),
+                                                   "Playlists (*.m3u *.m3u8);;All files (*)")
+            if not path:
+                return
+        p = Path(path)
+        try:
+            text = p.read_bytes().decode("utf-8", errors="replace")
+        except OSError as e:
+            self._status(friendly(e))
+            return
+        tracks = parse_m3u(text, p.parent)
+        if not tracks:
+            self._status("No songs in that playlist file could be found on this PC or online.")
+            return
+        pid = self.lib.new_playlist(p.stem, tracks)
+        self.refresh_playlists()
+        self.go(f"pl:{pid}")
+        self._status(f"Opened {len(tracks)} songs into “{p.stem}”.")
+
+    def save_m3u(self, name: str, tracks: list, path: str = "") -> None:
+        if not path:
+            path, _f = QFileDialog.getSaveFileName(self, "Save as a playlist file",
+                                                   str(music_dir() / f"{safe_name(name) or 'Playlist'}.m3u"),
+                                                   "Playlists (*.m3u)")
+            if not path:
+                return
+        try:
+            Path(path).write_text(write_m3u(tracks), encoding="utf-8")
+            self._status(f"Saved {Path(path).name}.")
+        except OSError as e:
+            self._status(friendly(e))
+
+    # ------------------------------------------------------------ sleep timer and stop after this song
+    def set_sleep(self, minutes: int) -> None:
+        self.sleep_timer.stop()
+        self.sleep_at = 0.0
+        if minutes > 0:
+            self.sleep_at = time.time() + minutes * 60
+            self.sleep_timer.start(minutes * 60 * 1000)
+            self._status(f"Music stops in {minutes} minutes.")
+        else:
+            self._status("Sleep timer off.")
+        self.sleep_menu.setTitle(f"Sleep timer ({minutes} min)" if minutes else "Sleep timer")
+
+    def _sleep_now(self) -> None:
+        self.sleep_at = 0.0
+        self.sleep_menu.setTitle("Sleep timer")
+        self.player.fade_out(8.0)
+        self._status("Sleep timer: music stopped. Goodnight.")
+
+    # ------------------------------------------------------------ mini player
+    def show_mini(self) -> None:
+        if self.mini is None:
+            self.mini = MiniPlayer(self)
+        self.mini.sync()
+        self.mini.show()
+        self.mini.raise_()
+
+    # ------------------------------------------------------------ keep liked songs downloaded
+    def keep_liked_on(self) -> bool:
+        return bool(self.lib.get("keep_liked", False))
+
+    def set_keep_liked(self, on: bool) -> None:
+        self.lib.set("keep_liked", on)
+        if on:
+            self._status(f"Liked songs will be kept downloaded, up to {self.limit_gb():g} GB.")
+            self.sync_keep_liked()
+
+    def limit_gb(self) -> float:
+        return float(self.lib.get("download_limit_gb", 5.0))
+
+    def choose_limit(self) -> None:
+        used = self.lib.downloads_size() / 1e9
+        gb, ok = QInputDialog.getDouble(self, "Space for downloads",
+                                        f"Downloads use {used:.1f} GB now. Most space to use (GB):",
+                                        self.limit_gb(), 0.5, 500.0, 1)
+        if ok:
+            self.lib.set("download_limit_gb", gb)
+            self._status(f"Downloads will use up to {gb:g} GB.")
+
+    def keep_plan(self, avg_mb: float = 8.0) -> list:
+        """Liked songs to download now: newest liked first, while they fit in the space set aside."""
+        room = self.limit_gb() * 1e9 - self.lib.downloads_size()
+        out = []
+        for t in self.lib.liked():
+            if t.source not in SAVABLE or self.lib.downloaded(t) or t.key in self.downloading:
+                continue
+            if t.source == "online" and not self.youtube_on():
+                continue
+            need = (t.duration or 240) * 16_000 if t.duration else avg_mb * 1e6   # about 128 kbit/s
+            if need > room:
+                break
+            room -= need
+            out.append(t)
+        return out
+
+    def sync_keep_liked(self) -> None:
+        if not self.keep_liked_on():
+            return
+        todo = self.keep_plan()
+        if todo:
+            self.download(todo[:20])
+        elif self.lib.liked() and self.lib.downloads_size() >= self.limit_gb() * 1e9:
+            self._status(f"Downloads have reached the {self.limit_gb():g} GB you set. "
+                         "Raise it in Music › Space for downloads.")
+
+    # ------------------------------------------------------------ commands from the Orb and the command line
+    def command(self, msg: dict) -> dict:
+        """Handle one request: {"cmd": "play", "query": "..."} or pause, resume, toggle, next, previous,
+        stop, now, liked, mini. Returns a short answer for the Orb to say."""
+        cmd = (msg.get("cmd") or "").lower()
+        p = self.player
+        if cmd == "now":
+            t = p.track
+            if not t:
+                return {"ok": True, "say": "Nothing is playing."}
+            return {"ok": True, "playing": p.is_playing(), "title": t.title, "artist": t.artist,
+                    "say": f"{t.title}" + (f" by {t.artist}" if t.artist else "") +
+                           ("" if p.is_playing() else " (paused)")}
+        if cmd in ("pause", "stop"):
+            if p.is_playing():
+                p.toggle()
+            return {"ok": True, "say": "Paused."}
+        if cmd in ("resume", "toggle"):
+            if cmd == "toggle" or not p.is_playing():
+                self._remote("play" if cmd == "resume" else "toggle", None)
+            return {"ok": True, "say": "Playing."}
+        if cmd in ("next", "previous"):
+            self.next() if cmd == "next" else self.previous()
+            return {"ok": True, "say": "Skipped." if cmd == "next" else "Going back."}
+        if cmd == "mini":
+            self.show_mini()
+            return {"ok": True, "say": "Here's the mini player."}
+        if cmd == "files":
+            files = [Path(f) for f in msg.get("files") or [] if Path(f).is_file()]
+            if files:
+                m3u = [f for f in files if f.suffix.lower() in (".m3u", ".m3u8")]
+                for f in m3u:
+                    self.open_m3u(str(f))
+                songs = [read_tags(f) for f in files if f not in m3u]
+                if songs:
+                    self.play_list(songs, 0)
+            return {"ok": True, "say": ""}
+        if cmd == "play":
+            return self.play_query(str(msg.get("query") or ""))
+        return {"ok": False, "say": "Future Music didn't understand that."}
+
+    def play_query(self, q: str) -> dict:
+        q = q.strip().strip(".!?").strip()
+        low = q.lower()
+        low = low[4:] if low.startswith("the ") else low
+        if low in ("", "music", "something", "anything", "my music"):
+            tracks = self.lib.most_played(50) or self.local or self.lib.liked()
+            if tracks:
+                self.play_list(tracks, 0, shuffle=True)
+                return {"ok": True, "say": "Playing your music, shuffled."}
+        if low in ("liked", "liked songs", "my liked songs", "favourites", "my favourites"):
+            tracks = self.lib.liked()
+            if not tracks:
+                return {"ok": False, "say": "You haven't liked any songs yet."}
+            self.play_list(tracks, 0, shuffle=True)
+            return {"ok": True, "say": f"Playing your {len(tracks)} liked songs."}
+        if "download" in low or low in ("recently added", "new songs", "last album"):
+            tracks = self.lib.smart("added", self.local)
+            if not tracks:
+                return {"ok": False, "say": "You haven't downloaded or added any songs yet."}
+            first = tracks[0]
+            album = [t for t in tracks if first.album and t.album == first.album] if "album" in low else []
+            self.play_list(album or tracks, 0, shuffle=False)
+            return {"ok": True, "say": f"Playing {first.album if album else 'what you added most recently'}."}
+        for pid, name, _n in self.lib.playlists():
+            if name.lower() == low or name.lower() == low.replace(" playlist", ""):
+                self.play_list(self.lib.playlist(pid), 0)
+                return {"ok": True, "say": f"Playing your playlist {name}."}
+        mood = MOODS.get(low.replace(" music", "").replace("something ", ""))
+        mine = [t for t in self.local if low and (low in t.title.lower() or low in (t.artist or "").lower()
+                                                  or low in (t.album or "").lower())]
+        if mine and not mood:
+            self.play_list(mine, 0, shuffle=False)
+            return {"ok": True, "say": f"Playing {len(mine)} songs from your files."}
+        if self.youtube_on():
+            self._status(f"Finding {q}…")
+
+            def done(res, err):
+                if res:
+                    self.song_radio(res[0]) if self.autoplay_on() else self.play_list(res, 0, shuffle=False)
+                else:
+                    self._status(friendly(err) if err else f"Couldn't find {q}.")
+            self.jobs.run(self.online.search, done, (mood or {}).get("search") or q, 10)
+            return {"ok": True, "say": f"Playing {q}." if not mood else f"Playing something {low}."}
+        tag = (mood or {}).get("tag") or low
+
+        def got(res, err):
+            if res:
+                self.play_list(res[:1], 0)
+            else:
+                self._status(f"Couldn't find a station for {q}.")
+        self.jobs.run(self.radio.search, got, "", tag, "", 10)
+        return {"ok": True, "say": f"Playing a {tag} radio station."}
+
+    def _serve(self) -> None:
+        sock = self.server.nextPendingConnection()
+        if sock is None:
+            return
+
+        def ready():
+            while sock.canReadLine():
+                msg = {}
+                try:
+                    msg = json.loads(bytes(sock.readLine()).decode() or "{}")
+                    reply = self.command(msg if isinstance(msg, dict) else {})
+                except Exception as e:            # a bad request never breaks the player
+                    reply = {"ok": False, "say": str(e)[:120]}
+                sock.write((json.dumps(reply) + "\n").encode())
+                sock.flush()
+                if msg.get("raise", True) and msg.get("cmd") in ("files", "mini"):
+                    self.showNormal()
+                    self.raise_()
+                    self.activateWindow()
+        sock.readyRead.connect(ready)
+        sock.disconnected.connect(sock.deleteLater)
+        if sock.canReadLine():
+            ready()
 
     def download(self, tracks: list) -> None:
         todo = [t for t in tracks if t.source in SAVABLE and not t.extra.get("folder") and not self.lib.downloaded(t)
@@ -1856,6 +2294,10 @@ class MusicWindow(QMainWindow):
         QDesktopServices.openUrl(QUrl.fromLocalFile(str(path)))
 
     def closeEvent(self, e) -> None:
+        if self.mini is not None:
+            self.mini.close()
+        if self.server is not None:
+            self.server.close()
         self.mpris.stop()
         self.player.close()
         self.jobs.shutdown()
@@ -1867,14 +2309,29 @@ def main() -> None:
     app = QApplication(sys.argv)
     app.setApplicationName(APP)
     app.setDesktopFileName("future-music")
+    argv = sys.argv[1:]
+    msg = None
+    if "--play" in argv:                              # future-music --play "something relaxing"
+        i = argv.index("--play")
+        msg = {"cmd": "play", "query": " ".join(argv[i + 1:])}
+    elif "--command" in argv and argv.index("--command") + 1 < len(argv):   # pause, next, now, mini…
+        msg = {"cmd": argv[argv.index("--command") + 1]}
+    files = [str(Path(a).resolve()) for a in argv if not a.startswith("-") and Path(a).is_file()]
+    if files and msg is None:
+        msg = {"cmd": "files", "files": files}
+    reply = send_command(msg or {"cmd": "mini" if "--mini" in argv else "files", "files": []})
+    if reply is not None:                             # already running: it does the work
+        if reply.get("say") and msg and msg.get("cmd") in ("now", "play"):
+            print(reply["say"])
+        sys.exit(0)
+    if msg and msg.get("cmd") not in ("play", "files", "mini", None):
+        print("Future Music isn't running.")
+        sys.exit(1)
     _look.apply(app, ACCENT, True)
-    w = MusicWindow()
+    w = MusicWindow(serve=True)
     w.show()
-    args = [a for a in sys.argv[1:] if not a.startswith("-")]
-    files = [Path(a) for a in args if Path(a).is_file()]
-    if files:
-        from .sources import read_tags
-        w.play_list([read_tags(f) for f in files], 0)
+    if msg:
+        QTimer.singleShot(300, lambda: w.command(msg))
     sys.exit(app.exec())
 
 

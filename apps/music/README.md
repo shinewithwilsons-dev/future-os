@@ -14,6 +14,7 @@ A music player for Future OS with no accounts, adverts or API keys.
 - **Artist and album pages:** songs and albums from YouTube Music search, the Internet Archive and your own files.
 - **Sound:** played with libmpv (`engine.py`). A 10-band equaliser with presets, even volume (`dynaudnorm`) and crossfade of up to 12 seconds, using two players that fade into each other. Without libmpv it falls back to Qt Multimedia, without the sound settings.
 - **Media keys and desktop controls:** MPRIS on the D-Bus session bus (`mpris.py`, with jeepney), so keyboard keys, headphones, the GNOME sound menu and the lock screen control it.
+- **0.3:** smart playlists (`Library.smart`), .m3u open and save, sleep timer with fade-out, stop after this song, a mini player, keep liked songs downloaded within a GB limit, and a local socket (`$XDG_RUNTIME_DIR/future-music.sock`) so the Orb and `future-music --play "…"` / `--command pause|next|now|mini` control the running app. Opening files while it runs reuses the same window.
 - **Icons:** every button uses drawn line icons (`icons.py`), not text symbols.
 
 Run the tests with `python3 -m pytest` (they use fakes and need no internet).
