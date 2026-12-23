@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "future-pilot"
+version = "0.1.0"
+description = "Future OS screen control: lets the assistant operate apps through the accessibility tree, with your approval for every action"
+requires-python = ">=3.11"
+license = {text = "GPL-3.0-or-later"}
+dependencies = []
+
+[project.optional-dependencies]
+gui = ["PySide6>=6.5"]
+
+[project.scripts]
+future-pilot = "future_pilot.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["future_pilot*"]

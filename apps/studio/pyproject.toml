@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "future-studio"
+version = "0.9.0"
+description = "Future Studio for Future OS: Future Photo (photo editor), Future Vector (illustration, SVG), Future Cut (video editor), Future PDF, Future Layout (page layout) and Future Sound (audio)"
+requires-python = ">=3.11"
+license = {text = "GPL-3.0-or-later AND AGPL-3.0-only (Future PDF uses PyMuPDF)"}
+dependencies = ["PySide6>=6.5", "numpy>=1.24", "Pillow>=10", "pypdf>=5.1", "reportlab>=4", "pymupdf>=1.24", "scipy>=1.11", "opencv-python-headless>=4.8"]
+
+[project.gui-scripts]
+future-photo = "future_studio.photo:main"
+future-vector = "future_studio.vector:main"
+future-cut = "future_studio.cut:main"
+future-pdf = "future_studio.pdf:main"
+future-layout = "future_studio.layout:main"
+future-sound = "future_studio.sound:main"
+future-motion = "future_studio.motion:main"
+future-design = "future_studio.design:main"
+
+[tool.setuptools.packages.find]
+include = ["future_studio*"]

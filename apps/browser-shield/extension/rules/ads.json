@@ -1,0 +1,1977 @@
+[
+{
+"id": 1,
+"priority": 1,
+"action": {
+"type": "block"
+},
+"condition": {
+"requestDomains": [
+"doubleclick.net"
+],
+"resourceTypes": [
+"script",
+"image",
+"xmlhttprequest",
+"sub_frame",
+"ping",
+"media",
+"font",
+"stylesheet",
+"websocket",
+"other"
+],
+"domainType": "thirdParty"
+}
+},
+{
+"id": 2,
+"priority": 1,
+"action": {
+"type": "block"
+},
+"condition": {
+"requestDomains": [
+"googleadservices.com"
+],
+"resourceTypes": [
+"script",
+"image",
+"xmlhttprequest",
+"sub_frame",
+"ping",
+"media",
+"font",
+"stylesheet",
+"websocket",
+"other"
+],
+"domainType": "thirdParty"
+}
+},
+{
+"id": 3,
+"priority": 1,
+"action": {
+"type": "block"
+},
+"condition": {
+"requestDomains": [
+"googlesyndication.com"
+],
+"resourceTypes": [
+"script",
+"image",
+"xmlhttprequest",
+"sub_frame",
+"ping",
+"media",
+"font",
+"stylesheet",
+"websocket",
+"other"
+],
+"domainType": "thirdParty"
+}
+},
+{
+"id": 4,
+"priority": 1,
+"action": {
+"type": "block"
+},
+"condition": {
+"requestDomains": [
+"adservice.google.com"
+],
+"resourceTypes": [
+"script",
+"image",
+"xmlhttprequest",
+"sub_frame",
+"ping",
+"media",
+"font",
+"stylesheet",
+"websocket",
+"other"
+],
+"domainType": "thirdParty"
+}
+},
+{
+"id": 5,
+"priority": 1,
+"action": {
+"type": "block"
+},
+"condition": {
+"requestDomains": [
+"pagead2.googlesyndication.com"
+],
+"resourceTypes": [
+"script",
+"image",
+"xmlhttprequest",
+"sub_frame",
+"ping",
+"media",
+"font",
+"stylesheet",
+"websocket",
+"other"
+],
+"domainType": "thirdParty"
+}
+},
+{
+"id": 6,
+"priority": 1,
+"action": {
+"type": "block"
+},
+"condition": {
+"requestDomains": [
+"2mdn.net"
+],
+"resourceTypes": [
+"script",
+"image",
+"xmlhttprequest",
+"sub_frame",
+"ping",
+"media",
+"font",
+"stylesheet",
+"websocket",
+"other"
+],
+"domainType": "thirdParty"
+}
+},
+{
+"id": 7,
+"priority": 1,
+"action": {
+"type": "block"
+},
+"condition": {
+"requestDomains": [
+"googletagservices.com"
+],
+"resourceTypes": [
+"script",
+"image",
+"xmlhttprequest",
+"sub_frame",
+"ping",
+"media",
+"font",
+"stylesheet",
+"websocket",
+"other"
+],
+"domainType": "thirdParty"
+}
+},
+{
+"id": 8,
+"priority": 1,
+"action": {
+"type": "block"
+},
+"condition": {
+"requestDomains": [
+"amazon-adsystem.com"
+],
+"resourceTypes": [
+"script",
+"image",
+"xmlhttprequest",
+"sub_frame",
+"ping",
+"media",
+"font",
+"stylesheet",
+"websocket",
+"other"
+],
+"domainType": "thirdParty"
+}
+},
+{
+"id": 9,
+"priority": 1,
+"action": {
+"type": "block"
+},
+"condition": {
+"requestDomains": [
+"aax.amazon-adsystem.com"
+],
+"resourceTypes": [
+"script",
+"image",
+"xmlhttprequest",
+"sub_frame",
+"ping",
+"media",
+"font",
+"stylesheet",
+"websocket",
+"other"
+],
+"domainType": "thirdParty"
+}
+},
+{
+"id": 10,
+"priority": 1,
+"action": {
+"type": "block"
+},
+"condition": {
+"requestDomains": [
+"assoc-amazon.com"
+],
+"resourceTypes": [
+"script",
+"image",
+"xmlhttprequest",
+"sub_frame",
+"ping",
+"media",
+"font",
+"stylesheet",
+"websocket",
+"other"
+],
+"domainType": "thirdParty"
+}
+},
+{
+"id": 11,
+"priority": 1,
+"action": {
+"type": "block"
+},
+"condition": {
+"requestDomains": [
+"ads.microsoft.com"
+],
+"resourceTypes": [
+"script",
+"image",
+"xmlhttprequest",
+"sub_frame",
+"ping",
+"media",
+"font",
+"stylesheet",
+"websocket",
+"other"
+],
+"domainType": "thirdParty"
+}
+},
+{
+"id": 12,
+"priority": 1,
+"action": {
+"type": "block"
+},
+"condition": {
+"requestDomains": [
+"bat.bing.com"
+],
+"resourceTypes": [
+"script",
+"image",
+"xmlhttprequest",
+"sub_frame",
+"ping",
+"media",
+"font",
+"stylesheet",
+"websocket",
+"other"
+],
+"domainType": "thirdParty"
+}
+},
+{
+"id": 13,
+"priority": 1,
+"action": {
+"type": "block"
+},
+"condition": {
+"requestDomains": [
+"criteo.com"
+],
+"resourceTypes": [
+"script",
+"image",
+"xmlhttprequest",
+"sub_frame",
+"ping",
+"media",
+"font",
+"stylesheet",
+"websocket",
+"other"
+],
+"domainType": "thirdParty"
+}
+},
+{
+"id": 14,
+"priority": 1,
+"action": {
+"type": "block"
+},
+"condition": {
+"requestDomains": [
+"criteo.net"
+],
+"resourceTypes": [
+"script",
+"image",
+"xmlhttprequest",
+"sub_frame",
+"ping",
+"media",
+"font",
+"stylesheet",
+"websocket",
+"other"
+],
+"domainType": "thirdParty"
+}
+},
+{
+"id": 15,
+"priority": 1,
+"action": {
+"type": "block"
+},
+"condition": {
+"requestDomains": [
+"taboola.com"
+],
+"resourceTypes": [
+"script",
+"image",
+"xmlhttprequest",
+"sub_frame",
+"ping",
+"media",
+"font",
+"stylesheet",
+"websocket",
+"other"
+],
+"domainType": "thirdParty"
+}
+},
+{
+"id": 16,
+"priority": 1,
+"action": {
+"type": "block"
+},
+"condition": {
+"requestDomains": [
+"outbrain.com"
+],
+"resourceTypes": [
+"script",
+"image",
+"xmlhttprequest",
+"sub_frame",
+"ping",
+"media",
+"font",
+"stylesheet",
+"websocket",
+"other"
+],
+"domainType": "thirdParty"
+}
+},
+{
+"id": 17,
+"priority": 1,
+"action": {
+"type": "block"
+},
+"condition": {
+"requestDomains": [
+"outbrainimg.com"
+],
+"resourceTypes": [
+"script",
+"image",
+"xmlhttprequest",
+"sub_frame",
+"ping",
+"media",
+"font",
+"stylesheet",
+"websocket",
+"other"
+],
+"domainType": "thirdParty"
+}
+},
+{
+"id": 18,
+"priority": 1,
+"action": {
+"type": "block"
+},
+"condition": {
+"requestDomains": [
+"adnxs.com"
+],
+"resourceTypes": [
+"script",
+"image",
+"xmlhttprequest",
+"sub_frame",
+"ping",
+"media",
+"font",
+"stylesheet",
+"websocket",
+"other"
+],
+"domainType": "thirdParty"
+}
+},
+{
+"id": 19,
+"priority": 1,
+"action": {
+"type": "block"
+},
+"condition": {
+"requestDomains": [
+"adnxs-simple.com"
+],
+"resourceTypes": [
+"script",
+"image",
+"xmlhttprequest",
+"sub_frame",
+"ping",
+"media",
+"font",
+"stylesheet",
+"websocket",
+"other"
+],
+"domainType": "thirdParty"
+}
+},
+{
+"id": 20,
+"priority": 1,
+"action": {
+"type": "block"
+},
+"condition": {
+"requestDomains": [
+"rubiconproject.com"
+],
+"resourceTypes": [
+"script",
+"image",
+"xmlhttprequest",
+"sub_frame",
+"ping",
+"media",
+"font",
+"stylesheet",
+"websocket",
+"other"
+],
+"domainType": "thirdParty"
+}
+},
+{
+"id": 21,
+"priority": 1,
+"action": {
+"type": "block"
+},
+"condition": {
+"requestDomains": [
+"pubmatic.com"
+],
+"resourceTypes": [
+"script",
+"image",
+"xmlhttprequest",
+"sub_frame",
+"ping",
+"media",
+"font",
+"stylesheet",
+"websocket",
+"other"
+],
+"domainType": "thirdParty"
+}
+},
+{
+"id": 22,
+"priority": 1,
+"action": {
+"type": "block"
+},
+"condition": {
+"requestDomains": [
+"openx.net"
+],
+"resourceTypes": [
+"script",
+"image",
+"xmlhttprequest",
+"sub_frame",
+"ping",
+"media",
+"font",
+"stylesheet",
+"websocket",
+"other"
+],
+"domainType": "thirdParty"
+}
+},
+{
+"id": 23,
+"priority": 1,
+"action": {
+"type": "block"
+},
+"condition": {
+"requestDomains": [
+"casalemedia.com"
+],
+"resourceTypes": [
+"script",
+"image",
+"xmlhttprequest",
+"sub_frame",
+"ping",
+"media",
+"font",
+"stylesheet",
+"websocket",
+"other"
+],
+"domainType": "thirdParty"
+}
+},
+{
+"id": 24,
+"priority": 1,
+"action": {
+"type": "block"
+},
+"condition": {
+"requestDomains": [
+"indexww.com"
+],
+"resourceTypes": [
+"script",
+"image",
+"xmlhttprequest",
+"sub_frame",
+"ping",
+"media",
+"font",
+"stylesheet",
+"websocket",
+"other"
+],
+"domainType": "thirdParty"
+}
+},
+{
+"id": 25,
+"priority": 1,
+"action": {
+"type": "block"
+},
+"condition": {
+"requestDomains": [
+"adsrvr.org"
+],
+"resourceTypes": [
+"script",
+"image",
+"xmlhttprequest",
+"sub_frame",
+"ping",
+"media",
+"font",
+"stylesheet",
+"websocket",
+"other"
+],
+"domainType": "thirdParty"
+}
+},
+{
+"id": 26,
+"priority": 1,
+"action": {
+"type": "block"
+},
+"condition": {
+"requestDomains": [
+"media.net"
+],
+"resourceTypes": [
+"script",
+"image",
+"xmlhttprequest",
+"sub_frame",
+"ping",
+"media",
+"font",
+"stylesheet",
+"websocket",
+"other"
+],
+"domainType": "thirdParty"
+}
+},
+{
+"id": 27,
+"priority": 1,
+"action": {
+"type": "block"
+},
+"condition": {
+"requestDomains": [
+"lijit.com"
+],
+"resourceTypes": [
+"script",
+"image",
+"xmlhttprequest",
+"sub_frame",
+"ping",
+"media",
+"font",
+"stylesheet",
+"websocket",
+"other"
+],
+"domainType": "thirdParty"
+}
+},
+{
+"id": 28,
+"priority": 1,
+"action": {
+"type": "block"
+},
+"condition": {
+"requestDomains": [
+"sovrn.com"
+],
+"resourceTypes": [
+"script",
+"image",
+"xmlhttprequest",
+"sub_frame",
+"ping",
+"media",
+"font",
+"stylesheet",
+"websocket",
+"other"
+],
+"domainType": "thirdParty"
+}
+},
+{
+"id": 29,
+"priority": 1,
+"action": {
+"type": "block"
+},
+"condition": {
+"requestDomains": [
+"smartadserver.com"
+],
+"resourceTypes": [
+"script",
+"image",
+"xmlhttprequest",
+"sub_frame",
+"ping",
+"media",
+"font",
+"stylesheet",
+"websocket",
+"other"
+],
+"domainType": "thirdParty"
+}
+},
+{
+"id": 30,
+"priority": 1,
+"action": {
+"type": "block"
+},
+"condition": {
+"requestDomains": [
+"teads.tv"
+],
+"resourceTypes": [
+"script",
+"image",
+"xmlhttprequest",
+"sub_frame",
+"ping",
+"media",
+"font",
+"stylesheet",
+"websocket",
+"other"
+],
+"domainType": "thirdParty"
+}
+},
+{
+"id": 31,
+"priority": 1,
+"action": {
+"type": "block"
+},
+"condition": {
+"requestDomains": [
+"yieldmo.com"
+],
+"resourceTypes": [
+"script",
+"image",
+"xmlhttprequest",
+"sub_frame",
+"ping",
+"media",
+"font",
+"stylesheet",
+"websocket",
+"other"
+],
+"domainType": "thirdParty"
+}
+},
+{
+"id": 32,
+"priority": 1,
+"action": {
+"type": "block"
+},
+"condition": {
+"requestDomains": [
+"sharethrough.com"
+],
+"resourceTypes": [
+"script",
+"image",
+"xmlhttprequest",
+"sub_frame",
+"ping",
+"media",
+"font",
+"stylesheet",
+"websocket",
+"other"
+],
+"domainType": "thirdParty"
+}
+},
+{
+"id": 33,
+"priority": 1,
+"action": {
+"type": "block"
+},
+"condition": {
+"requestDomains": [
+"3lift.com"
+],
+"resourceTypes": [
+"script",
+"image",
+"xmlhttprequest",
+"sub_frame",
+"ping",
+"media",
+"font",
+"stylesheet",
+"websocket",
+"other"
+],
+"domainType": "thirdParty"
+}
+},
+{
+"id": 34,
+"priority": 1,
+"action": {
+"type": "block"
+},
+"condition": {
+"requestDomains": [
+"triplelift.com"
+],
+"resourceTypes": [
+"script",
+"image",
+"xmlhttprequest",
+"sub_frame",
+"ping",
+"media",
+"font",
+"stylesheet",
+"websocket",
+"other"
+],
+"domainType": "thirdParty"
+}
+},
+{
+"id": 35,
+"priority": 1,
+"action": {
+"type": "block"
+},
+"condition": {
+"requestDomains": [
+"gumgum.com"
+],
+"resourceTypes": [
+"script",
+"image",
+"xmlhttprequest",
+"sub_frame",
+"ping",
+"media",
+"font",
+"stylesheet",
+"websocket",
+"other"
+],
+"domainType": "thirdParty"
+}
+},
+{
+"id": 36,
+"priority": 1,
+"action": {
+"type": "block"
+},
+"condition": {
+"requestDomains": [
+"adform.net"
+],
+"resourceTypes": [
+"script",
+"image",
+"xmlhttprequest",
+"sub_frame",
+"ping",
+"media",
+"font",
+"stylesheet",
+"websocket",
+"other"
+],
+"domainType": "thirdParty"
+}
+},
+{
+"id": 37,
+"priority": 1,
+"action": {
+"type": "block"
+},
+"condition": {
+"requestDomains": [
+"adformdsp.net"
+],
+"resourceTypes": [
+"script",
+"image",
+"xmlhttprequest",
+"sub_frame",
+"ping",
+"media",
+"font",
+"stylesheet",
+"websocket",
+"other"
+],
+"domainType": "thirdParty"
+}
+},
+{
+"id": 38,
+"priority": 1,
+"action": {
+"type": "block"
+},
+"condition": {
+"requestDomains": [
+"ads.yahoo.com"
+],
+"resourceTypes": [
+"script",
+"image",
+"xmlhttprequest",
+"sub_frame",
+"ping",
+"media",
+"font",
+"stylesheet",
+"websocket",
+"other"
+],
+"domainType": "thirdParty"
+}
+},
+{
+"id": 39,
+"priority": 1,
+"action": {
+"type": "block"
+},
+"condition": {
+"requestDomains": [
+"advertising.com"
+],
+"resourceTypes": [
+"script",
+"image",
+"xmlhttprequest",
+"sub_frame",
+"ping",
+"media",
+"font",
+"stylesheet",
+"websocket",
+"other"
+],
+"domainType": "thirdParty"
+}
+},
+{
+"id": 40,
+"priority": 1,
+"action": {
+"type": "block"
+},
+"condition": {
+"requestDomains": [
+"adtech.de"
+],
+"resourceTypes": [
+"script",
+"image",
+"xmlhttprequest",
+"sub_frame",
+"ping",
+"media",
+"font",
+"stylesheet",
+"websocket",
+"other"
+],
+"domainType": "thirdParty"
+}
+},
+{
+"id": 41,
+"priority": 1,
+"action": {
+"type": "block"
+},
+"condition": {
+"requestDomains": [
+"zemanta.com"
+],
+"resourceTypes": [
+"script",
+"image",
+"xmlhttprequest",
+"sub_frame",
+"ping",
+"media",
+"font",
+"stylesheet",
+"websocket",
+"other"
+],
+"domainType": "thirdParty"
+}
+},
+{
+"id": 42,
+"priority": 1,
+"action": {
+"type": "block"
+},
+"condition": {
+"requestDomains": [
+"revcontent.com"
+],
+"resourceTypes": [
+"script",
+"image",
+"xmlhttprequest",
+"sub_frame",
+"ping",
+"media",
+"font",
+"stylesheet",
+"websocket",
+"other"
+],
+"domainType": "thirdParty"
+}
+},
+{
+"id": 43,
+"priority": 1,
+"action": {
+"type": "block"
+},
+"condition": {
+"requestDomains": [
+"mgid.com"
+],
+"resourceTypes": [
+"script",
+"image",
+"xmlhttprequest",
+"sub_frame",
+"ping",
+"media",
+"font",
+"stylesheet",
+"websocket",
+"other"
+],
+"domainType": "thirdParty"
+}
+},
+{
+"id": 44,
+"priority": 1,
+"action": {
+"type": "block"
+},
+"condition": {
+"requestDomains": [
+"propellerads.com"
+],
+"resourceTypes": [
+"script",
+"image",
+"xmlhttprequest",
+"sub_frame",
+"ping",
+"media",
+"font",
+"stylesheet",
+"websocket",
+"other"
+],
+"domainType": "thirdParty"
+}
+},
+{
+"id": 45,
+"priority": 1,
+"action": {
+"type": "block"
+},
+"condition": {
+"requestDomains": [
+"propellerclick.com"
+],
+"resourceTypes": [
+"script",
+"image",
+"xmlhttprequest",
+"sub_frame",
+"ping",
+"media",
+"font",
+"stylesheet",
+"websocket",
+"other"
+],
+"domainType": "thirdParty"
+}
+},
+{
+"id": 46,
+"priority": 1,
+"action": {
+"type": "block"
+},
+"condition": {
+"requestDomains": [
+"popads.net"
+],
+"resourceTypes": [
+"script",
+"image",
+"xmlhttprequest",
+"sub_frame",
+"ping",
+"media",
+"font",
+"stylesheet",
+"websocket",
+"other"
+],
+"domainType": "thirdParty"
+}
+},
+{
+"id": 47,
+"priority": 1,
+"action": {
+"type": "block"
+},
+"condition": {
+"requestDomains": [
+"popcash.net"
+],
+"resourceTypes": [
+"script",
+"image",
+"xmlhttprequest",
+"sub_frame",
+"ping",
+"media",
+"font",
+"stylesheet",
+"websocket",
+"other"
+],
+"domainType": "thirdParty"
+}
+},
+{
+"id": 48,
+"priority": 1,
+"action": {
+"type": "block"
+},
+"condition": {
+"requestDomains": [
+"adroll.com"
+],
+"resourceTypes": [
+"script",
+"image",
+"xmlhttprequest",
+"sub_frame",
+"ping",
+"media",
+"font",
+"stylesheet",
+"websocket",
+"other"
+],
+"domainType": "thirdParty"
+}
+},
+{
+"id": 49,
+"priority": 1,
+"action": {
+"type": "block"
+},
+"condition": {
+"requestDomains": [
+"quantserve.com"
+],
+"resourceTypes": [
+"script",
+"image",
+"xmlhttprequest",
+"sub_frame",
+"ping",
+"media",
+"font",
+"stylesheet",
+"websocket",
+"other"
+],
+"domainType": "thirdParty"
+}
+},
+{
+"id": 50,
+"priority": 1,
+"action": {
+"type": "block"
+},
+"condition": {
+"requestDomains": [
+"quantcount.com"
+],
+"resourceTypes": [
+"script",
+"image",
+"xmlhttprequest",
+"sub_frame",
+"ping",
+"media",
+"font",
+"stylesheet",
+"websocket",
+"other"
+],
+"domainType": "thirdParty"
+}
+},
+{
+"id": 51,
+"priority": 1,
+"action": {
+"type": "block"
+},
+"condition": {
+"requestDomains": [
+"moatads.com"
+],
+"resourceTypes": [
+"script",
+"image",
+"xmlhttprequest",
+"sub_frame",
+"ping",
+"media",
+"font",
+"stylesheet",
+"websocket",
+"other"
+],
+"domainType": "thirdParty"
+}
+},
+{
+"id": 52,
+"priority": 1,
+"action": {
+"type": "block"
+},
+"condition": {
+"requestDomains": [
+"adsafeprotected.com"
+],
+"resourceTypes": [
+"script",
+"image",
+"xmlhttprequest",
+"sub_frame",
+"ping",
+"media",
+"font",
+"stylesheet",
+"websocket",
+"other"
+],
+"domainType": "thirdParty"
+}
+},
+{
+"id": 53,
+"priority": 1,
+"action": {
+"type": "block"
+},
+"condition": {
+"requestDomains": [
+"doubleverify.com"
+],
+"resourceTypes": [
+"script",
+"image",
+"xmlhttprequest",
+"sub_frame",
+"ping",
+"media",
+"font",
+"stylesheet",
+"websocket",
+"other"
+],
+"domainType": "thirdParty"
+}
+},
+{
+"id": 54,
+"priority": 1,
+"action": {
+"type": "block"
+},
+"condition": {
+"requestDomains": [
+"unrulymedia.com"
+],
+"resourceTypes": [
+"script",
+"image",
+"xmlhttprequest",
+"sub_frame",
+"ping",
+"media",
+"font",
+"stylesheet",
+"websocket",
+"other"
+],
+"domainType": "thirdParty"
+}
+},
+{
+"id": 55,
+"priority": 1,
+"action": {
+"type": "block"
+},
+"condition": {
+"requestDomains": [
+"seedtag.com"
+],
+"resourceTypes": [
+"script",
+"image",
+"xmlhttprequest",
+"sub_frame",
+"ping",
+"media",
+"font",
+"stylesheet",
+"websocket",
+"other"
+],
+"domainType": "thirdParty"
+}
+},
+{
+"id": 56,
+"priority": 1,
+"action": {
+"type": "block"
+},
+"condition": {
+"requestDomains": [
+"undertone.com"
+],
+"resourceTypes": [
+"script",
+"image",
+"xmlhttprequest",
+"sub_frame",
+"ping",
+"media",
+"font",
+"stylesheet",
+"websocket",
+"other"
+],
+"domainType": "thirdParty"
+}
+},
+{
+"id": 57,
+"priority": 1,
+"action": {
+"type": "block"
+},
+"condition": {
+"requestDomains": [
+"kargo.com"
+],
+"resourceTypes": [
+"script",
+"image",
+"xmlhttprequest",
+"sub_frame",
+"ping",
+"media",
+"font",
+"stylesheet",
+"websocket",
+"other"
+],
+"domainType": "thirdParty"
+}
+},
+{
+"id": 58,
+"priority": 1,
+"action": {
+"type": "block"
+},
+"condition": {
+"requestDomains": [
+"ogury.io"
+],
+"resourceTypes": [
+"script",
+"image",
+"xmlhttprequest",
+"sub_frame",
+"ping",
+"media",
+"font",
+"stylesheet",
+"websocket",
+"other"
+],
+"domainType": "thirdParty"
+}
+},
+{
+"id": 59,
+"priority": 1,
+"action": {
+"type": "block"
+},
+"condition": {
+"requestDomains": [
+"presage.io"
+],
+"resourceTypes": [
+"script",
+"image",
+"xmlhttprequest",
+"sub_frame",
+"ping",
+"media",
+"font",
+"stylesheet",
+"websocket",
+"other"
+],
+"domainType": "thirdParty"
+}
+},
+{
+"id": 60,
+"priority": 1,
+"action": {
+"type": "block"
+},
+"condition": {
+"requestDomains": [
+"inmobi.com"
+],
+"resourceTypes": [
+"script",
+"image",
+"xmlhttprequest",
+"sub_frame",
+"ping",
+"media",
+"font",
+"stylesheet",
+"websocket",
+"other"
+],
+"domainType": "thirdParty"
+}
+},
+{
+"id": 61,
+"priority": 1,
+"action": {
+"type": "block"
+},
+"condition": {
+"requestDomains": [
+"unityads.unity3d.com"
+],
+"resourceTypes": [
+"script",
+"image",
+"xmlhttprequest",
+"sub_frame",
+"ping",
+"media",
+"font",
+"stylesheet",
+"websocket",
+"other"
+],
+"domainType": "thirdParty"
+}
+},
+{
+"id": 62,
+"priority": 1,
+"action": {
+"type": "block"
+},
+"condition": {
+"requestDomains": [
+"applovin.com"
+],
+"resourceTypes": [
+"script",
+"image",
+"xmlhttprequest",
+"sub_frame",
+"ping",
+"media",
+"font",
+"stylesheet",
+"websocket",
+"other"
+],
+"domainType": "thirdParty"
+}
+},
+{
+"id": 63,
+"priority": 1,
+"action": {
+"type": "block"
+},
+"condition": {
+"requestDomains": [
+"applvn.com"
+],
+"resourceTypes": [
+"script",
+"image",
+"xmlhttprequest",
+"sub_frame",
+"ping",
+"media",
+"font",
+"stylesheet",
+"websocket",
+"other"
+],
+"domainType": "thirdParty"
+}
+},
+{
+"id": 64,
+"priority": 1,
+"action": {
+"type": "block"
+},
+"condition": {
+"requestDomains": [
+"supersonicads.com"
+],
+"resourceTypes": [
+"script",
+"image",
+"xmlhttprequest",
+"sub_frame",
+"ping",
+"media",
+"font",
+"stylesheet",
+"websocket",
+"other"
+],
+"domainType": "thirdParty"
+}
+},
+{
+"id": 65,
+"priority": 1,
+"action": {
+"type": "block"
+},
+"condition": {
+"requestDomains": [
+"adcash.com"
+],
+"resourceTypes": [
+"script",
+"image",
+"xmlhttprequest",
+"sub_frame",
+"ping",
+"media",
+"font",
+"stylesheet",
+"websocket",
+"other"
+],
+"domainType": "thirdParty"
+}
+},
+{
+"id": 66,
+"priority": 1,
+"action": {
+"type": "block"
+},
+"condition": {
+"requestDomains": [
+"exoclick.com"
+],
+"resourceTypes": [
+"script",
+"image",
+"xmlhttprequest",
+"sub_frame",
+"ping",
+"media",
+"font",
+"stylesheet",
+"websocket",
+"other"
+],
+"domainType": "thirdParty"
+}
+},
+{
+"id": 67,
+"priority": 1,
+"action": {
+"type": "block"
+},
+"condition": {
+"requestDomains": [
+"juicyads.com"
+],
+"resourceTypes": [
+"script",
+"image",
+"xmlhttprequest",
+"sub_frame",
+"ping",
+"media",
+"font",
+"stylesheet",
+"websocket",
+"other"
+],
+"domainType": "thirdParty"
+}
+},
+{
+"id": 68,
+"priority": 1,
+"action": {
+"type": "block"
+},
+"condition": {
+"requestDomains": [
+"trafficjunky.net"
+],
+"resourceTypes": [
+"script",
+"image",
+"xmlhttprequest",
+"sub_frame",
+"ping",
+"media",
+"font",
+"stylesheet",
+"websocket",
+"other"
+],
+"domainType": "thirdParty"
+}
+},
+{
+"id": 69,
+"priority": 1,
+"action": {
+"type": "block"
+},
+"condition": {
+"requestDomains": [
+"infolinks.com"
+],
+"resourceTypes": [
+"script",
+"image",
+"xmlhttprequest",
+"sub_frame",
+"ping",
+"media",
+"font",
+"stylesheet",
+"websocket",
+"other"
+],
+"domainType": "thirdParty"
+}
+},
+{
+"id": 70,
+"priority": 1,
+"action": {
+"type": "block"
+},
+"condition": {
+"requestDomains": [
+"ezoic.net"
+],
+"resourceTypes": [
+"script",
+"image",
+"xmlhttprequest",
+"sub_frame",
+"ping",
+"media",
+"font",
+"stylesheet",
+"websocket",
+"other"
+],
+"domainType": "thirdParty"
+}
+},
+{
+"id": 71,
+"priority": 1,
+"action": {
+"type": "block"
+},
+"condition": {
+"requestDomains": [
+"ezojs.com"
+],
+"resourceTypes": [
+"script",
+"image",
+"xmlhttprequest",
+"sub_frame",
+"ping",
+"media",
+"font",
+"stylesheet",
+"websocket",
+"other"
+],
+"domainType": "thirdParty"
+}
+},
+{
+"id": 72,
+"priority": 1,
+"action": {
+"type": "block"
+},
+"condition": {
+"requestDomains": [
+"mediavine.com"
+],
+"resourceTypes": [
+"script",
+"image",
+"xmlhttprequest",
+"sub_frame",
+"ping",
+"media",
+"font",
+"stylesheet",
+"websocket",
+"other"
+],
+"domainType": "thirdParty"
+}
+},
+{
+"id": 73,
+"priority": 1,
+"action": {
+"type": "block"
+},
+"condition": {
+"requestDomains": [
+"adthrive.com"
+],
+"resourceTypes": [
+"script",
+"image",
+"xmlhttprequest",
+"sub_frame",
+"ping",
+"media",
+"font",
+"stylesheet",
+"websocket",
+"other"
+],
+"domainType": "thirdParty"
+}
+},
+{
+"id": 74,
+"priority": 1,
+"action": {
+"type": "block"
+},
+"condition": {
+"requestDomains": [
+"freestar.io"
+],
+"resourceTypes": [
+"script",
+"image",
+"xmlhttprequest",
+"sub_frame",
+"ping",
+"media",
+"font",
+"stylesheet",
+"websocket",
+"other"
+],
+"domainType": "thirdParty"
+}
+},
+{
+"id": 75,
+"priority": 1,
+"action": {
+"type": "block"
+},
+"condition": {
+"requestDomains": [
+"primis.tech"
+],
+"resourceTypes": [
+"script",
+"image",
+"xmlhttprequest",
+"sub_frame",
+"ping",
+"media",
+"font",
+"stylesheet",
+"websocket",
+"other"
+],
+"domainType": "thirdParty"
+}
+},
+{
+"id": 76,
+"priority": 1,
+"action": {
+"type": "block"
+},
+"condition": {
+"requestDomains": [
+"vidazoo.com"
+],
+"resourceTypes": [
+"script",
+"image",
+"xmlhttprequest",
+"sub_frame",
+"ping",
+"media",
+"font",
+"stylesheet",
+"websocket",
+"other"
+],
+"domainType": "thirdParty"
+}
+},
+{
+"id": 77,
+"priority": 1,
+"action": {
+"type": "block"
+},
+"condition": {
+"requestDomains": [
+"connatix.com"
+],
+"resourceTypes": [
+"script",
+"image",
+"xmlhttprequest",
+"sub_frame",
+"ping",
+"media",
+"font",
+"stylesheet",
+"websocket",
+"other"
+],
+"domainType": "thirdParty"
+}
+},
+{
+"id": 78,
+"priority": 1,
+"action": {
+"type": "block"
+},
+"condition": {
+"requestDomains": [
+"spotxchange.com"
+],
+"resourceTypes": [
+"script",
+"image",
+"xmlhttprequest",
+"sub_frame",
+"ping",
+"media",
+"font",
+"stylesheet",
+"websocket",
+"other"
+],
+"domainType": "thirdParty"
+}
+},
+{
+"id": 79,
+"priority": 1,
+"action": {
+"type": "block"
+},
+"condition": {
+"requestDomains": [
+"smaato.net"
+],
+"resourceTypes": [
+"script",
+"image",
+"xmlhttprequest",
+"sub_frame",
+"ping",
+"media",
+"font",
+"stylesheet",
+"websocket",
+"other"
+],
+"domainType": "thirdParty"
+}
+}
+]

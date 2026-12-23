@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Future OS</title>
+  <link rel="stylesheet" href="future.css">
+  <script src="../base1/cockpit.js"></script>
+  <script src="future.js" defer></script>
+</head>
+<body>
+  <header>
+    <svg class="sun" viewBox="0 0 64 40" aria-hidden="true"><path d="M12 26a20 20 0 0 1 40 0z" fill="#ffb547"/><rect x="4" y="29" width="56" height="3" rx="1.5" fill="#ffd27a"/><rect x="11" y="34" width="42" height="3" rx="1.5" fill="#f26b3a"/></svg>
+    <div><h1 id="host">Future OS Server</h1><p id="version" class="muted"></p></div>
+    <span id="overall" class="pill">Checking…</span>
+  </header>
+  <main>
+    <section class="card" aria-labelledby="h-shield">
+      <h2 id="h-shield">Future Shield</h2>
+      <dl>
+        <dt>Real-time virus protection</dt><dd id="s-onaccess">…</dd>
+        <dt>Virus scanner service</dt><dd id="s-clamd">…</dd>
+        <dt>Virus definitions</dt><dd id="s-defs">…</dd>
+        <dt>Firewall</dt><dd id="s-fw">…</dd>
+        <dt>Items in the vault</dt><dd id="s-vault">…</dd>
+        <dt>Last full scan</dt><dd id="s-last">…</dd>
+      </dl>
+      <div class="actions"><button id="b-scan" class="primary">Scan now</button></div>
+      <pre id="scan-out" hidden></pre>
+    </section>
+    <section class="card" aria-labelledby="h-upd">
+      <h2 id="h-upd">Updates</h2>
+      <dl>
+        <dt>Automatic security updates</dt><dd id="u-auto">…</dd>
+        <dt>Updates waiting</dt><dd id="u-count">…</dd>
+      </dl>
+      <div class="actions"><button id="b-update" class="primary">Install updates</button>
+        <span class="muted">A snapshot is taken first, so you can go back.</span></div>
+      <pre id="upd-out" hidden></pre>
+    </section>
+    <section class="card" aria-labelledby="h-sys">
+      <h2 id="h-sys">This server</h2>
+      <dl>
+        <dt>Up for</dt><dd id="y-up">…</dd>
+        <dt>Memory in use</dt><dd id="y-mem">…</dd>
+        <dt>Main disk</dt><dd id="y-disk">…</dd>
+        <dt>Disk encryption</dt><dd id="y-luks">…</dd>
+      </dl>
+    </section>
+    <section class="card wide" aria-labelledby="h-snap">
+      <h2 id="h-snap">Snapshots</h2>
+      <table><thead><tr><th>#</th><th>Taken</th><th>Description</th></tr></thead><tbody id="snaps"></tbody></table>
+      <div class="actions"><button id="b-snap">Take a snapshot</button>
+        <span class="muted">To go back to a snapshot, run <code>sudo snapper rollback NUMBER</code> and restart.</span></div>
+    </section>
+  </main>
+  <p id="msg" role="status" class="muted"></p>
+</body>
+</html>

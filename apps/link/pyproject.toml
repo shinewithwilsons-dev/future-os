@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "future-link"
+version = "0.1.0"
+description = "Future Link: phones and tablets alongside Future OS (KDE Connect + Ultron shortcuts)"
+requires-python = ">=3.11"
+dependencies = ["PySide6>=6.6"]
+
+[project.scripts]
+future-link = "future_link.app:main"
+future-link-ask = "future_link.ask:main"
+
+[tool.setuptools]
+packages = ["future_link"]

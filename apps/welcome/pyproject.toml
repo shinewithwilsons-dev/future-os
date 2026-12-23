@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "future-welcome"
+version = "0.2.0"
+description = "Future Welcome: first-run setup for Future OS, and the shared Future OS look for Future apps"
+requires-python = ">=3.11"
+license = {text = "GPL-3.0-or-later"}
+dependencies = ["PySide6>=6.5"]
+
+[project.gui-scripts]
+future-welcome = "future_welcome.app:main"
+
+[tool.setuptools.packages.find]
+include = ["future_welcome*"]

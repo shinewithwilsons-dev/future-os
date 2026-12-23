@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Future Shield: browser report</title>
+<link rel="stylesheet" href="shield.css"><link rel="stylesheet" href="report.css"><script src="report.js" defer></script></head>
+<body><main>
+  <div class="top">
+    <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 2 4 7v8c0 7.5 5 13 12 15 7-2 12-7.5 12-15V7z" fill="#2e7d32"/><path d="m10 16 4 4 8-9" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <div><h1>Future Shield in your browser</h1><div class="muted">Last 30 days. Everything stays on this PC.</div></div>
+  </div>
+  <div class="stats" aria-label="Blocked in the last 30 days">
+    <div class="stat"><b id="t-ads">0</b><span>Ads</span></div>
+    <div class="stat"><b id="t-trackers">0</b><span>Trackers</span></div>
+    <div class="stat"><b id="t-social">0</b><span>Social trackers</span></div>
+    <div class="stat"><b id="t-protect">0</b><span>Miners and dangerous sites</span></div>
+  </div>
+  <h2>Each day</h2>
+  <div id="chart" class="chart" role="img" aria-label="Blocked each day"></div>
+  <div class="cols">
+    <section><h2>Companies blocked most</h2><ul id="who"><li class="muted">Nothing blocked yet.</li></ul></section>
+    <section><h2>Downloads checked by Future Shield</h2><ul id="downloads"><li class="muted">No downloads yet.</li></ul></section>
+  </div>
+  <h2>What to block</h2>
+  <div class="cats">
+    <label class="switch"><span><b>Ads</b><br><span class="muted">Off by default: uBlock Origin Lite in Future Browser blocks ads with bigger lists. Turn on to block them here too.</span></span><input type="checkbox" data-cat="ads" role="switch"></label>
+    <label class="switch"><span><b>Trackers</b><br><span class="muted">Analytics, data brokers and session recorders</span></span><input type="checkbox" data-cat="trackers" role="switch"></label>
+    <label class="switch"><span><b>Social trackers</b><br><span class="muted">Social-media pixels on other sites</span></span><input type="checkbox" data-cat="social" role="switch"></label>
+    <label class="switch"><span><b>Miners and dangerous sites</b><br><span class="muted">Recommended: always on</span></span><input type="checkbox" data-cat="protect" role="switch"></label>
+  </div>
+  <h2>Sites where protection is off</h2>
+  <ul id="allowed"><li class="muted">None.</li></ul>
+  <p><button id="reset">Clear this report</button> <span id="shield" class="muted"></span></p>
+</main></body></html>

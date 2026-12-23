@@ -1,0 +1,734 @@
+{
+"2mdn.net": [
+"Google Ads",
+"ads"
+],
+"2o7.net": [
+"Adobe Analytics",
+"trackers"
+],
+"3lift.com": [
+"TripleLift",
+"ads"
+],
+"aax.amazon-adsystem.com": [
+"Amazon Ads",
+"ads"
+],
+"adcash.com": [
+"Adcash",
+"ads"
+],
+"addthis.com": [
+"AddThis",
+"social"
+],
+"adform.net": [
+"Adform",
+"ads"
+],
+"adformdsp.net": [
+"Adform",
+"ads"
+],
+"adjust.com": [
+"Adjust",
+"trackers"
+],
+"adnxs-simple.com": [
+"AppNexus / Xandr",
+"ads"
+],
+"adnxs.com": [
+"AppNexus / Xandr",
+"ads"
+],
+"adroll.com": [
+"AdRoll",
+"ads"
+],
+"ads-api.twitter.com": [
+"X (Twitter)",
+"social"
+],
+"ads.microsoft.com": [
+"Microsoft Ads",
+"ads"
+],
+"ads.yahoo.com": [
+"Yahoo Ads",
+"ads"
+],
+"adsafeprotected.com": [
+"IAS",
+"ads"
+],
+"adservice.google.com": [
+"Google Ads",
+"ads"
+],
+"adsrvr.org": [
+"The Trade Desk",
+"ads"
+],
+"adtech.de": [
+"Yahoo Ads",
+"ads"
+],
+"adthrive.com": [
+"Raptive",
+"ads"
+],
+"advertising.com": [
+"Yahoo Ads",
+"ads"
+],
+"agkn.com": [
+"Neustar",
+"trackers"
+],
+"alb.reddit.com": [
+"Reddit Pixel",
+"social"
+],
+"amazon-adsystem.com": [
+"Amazon Ads",
+"ads"
+],
+"amplitude.com": [
+"Amplitude",
+"trackers"
+],
+"analytics.google.com": [
+"Google Analytics",
+"trackers"
+],
+"analytics.tiktok.com": [
+"TikTok Pixel",
+"social"
+],
+"analytics.twitter.com": [
+"X (Twitter)",
+"social"
+],
+"anrdoezrs.net": [
+"CJ Affiliate",
+"trackers"
+],
+"app.link": [
+"Branch",
+"trackers"
+],
+"appboy.com": [
+"Braze",
+"trackers"
+],
+"applovin.com": [
+"AppLovin",
+"ads"
+],
+"applvn.com": [
+"AppLovin",
+"ads"
+],
+"appsflyer.com": [
+"AppsFlyer",
+"trackers"
+],
+"assoc-amazon.com": [
+"Amazon Ads",
+"ads"
+],
+"authedmine.com": [
+"Coin miners",
+"miners"
+],
+"awin1.com": [
+"Awin",
+"trackers"
+],
+"bat.bing.com": [
+"Microsoft Ads",
+"ads"
+],
+"bluekai.com": [
+"Oracle BlueKai",
+"trackers"
+],
+"bounceexchange.com": [
+"BounceX / Wunderkind",
+"trackers"
+],
+"branch.io": [
+"Branch",
+"trackers"
+],
+"braze.com": [
+"Braze",
+"trackers"
+],
+"browser.sentry-cdn.com": [
+"Sentry session replay",
+"trackers"
+],
+"casalemedia.com": [
+"Index Exchange",
+"ads"
+],
+"chartbeat.com": [
+"Chartbeat",
+"trackers"
+],
+"chartbeat.net": [
+"Chartbeat",
+"trackers"
+],
+"clarity.ms": [
+"Microsoft Clarity",
+"trackers"
+],
+"coin-hive.com": [
+"Coin miners",
+"miners"
+],
+"coinhive.com": [
+"Coin miners",
+"miners"
+],
+"coinimp.com": [
+"Coin miners",
+"miners"
+],
+"comscore.com": [
+"Comscore",
+"trackers"
+],
+"connatix.com": [
+"Connatix",
+"ads"
+],
+"connect.facebook.net": [
+"Meta (Facebook)",
+"social"
+],
+"contentsquare.net": [
+"ContentSquare",
+"trackers"
+],
+"crazyegg.com": [
+"Crazy Egg",
+"trackers"
+],
+"criteo.com": [
+"Criteo",
+"ads"
+],
+"criteo.net": [
+"Criteo",
+"ads"
+],
+"crwdcntrl.net": [
+"Lotame",
+"trackers"
+],
+"crypto-loot.com": [
+"Coin miners",
+"miners"
+],
+"cryptoloot.pro": [
+"Coin miners",
+"miners"
+],
+"ct.pinterest.com": [
+"Pinterest Tag",
+"social"
+],
+"demdex.net": [
+"Adobe Analytics",
+"trackers"
+],
+"doubleclick.net": [
+"Google Ads",
+"ads"
+],
+"doubleverify.com": [
+"DoubleVerify",
+"ads"
+],
+"dpbolvw.net": [
+"CJ Affiliate",
+"trackers"
+],
+"emjcd.com": [
+"CJ Affiliate",
+"trackers"
+],
+"ensighten.com": [
+"Ensighten",
+"trackers"
+],
+"everesttech.net": [
+"Adobe Analytics",
+"trackers"
+],
+"evgnet.com": [
+"Salesforce Interactions",
+"trackers"
+],
+"exoclick.com": [
+"ExoClick",
+"ads"
+],
+"eyeota.net": [
+"Eyeota",
+"trackers"
+],
+"ezoic.net": [
+"Ezoic",
+"ads"
+],
+"ezojs.com": [
+"Ezoic",
+"ads"
+],
+"facebook.net": [
+"Meta (Facebook)",
+"social"
+],
+"freestar.io": [
+"Freestar",
+"ads"
+],
+"fullstory.com": [
+"FullStory",
+"trackers"
+],
+"google-analytics.com": [
+"Google Analytics",
+"trackers"
+],
+"googleadservices.com": [
+"Google Ads",
+"ads"
+],
+"googlesyndication.com": [
+"Google Ads",
+"ads"
+],
+"googletagmanager.com": [
+"Google Analytics",
+"trackers"
+],
+"googletagservices.com": [
+"Google Ads",
+"ads"
+],
+"gumgum.com": [
+"GumGum",
+"ads"
+],
+"heapanalytics.com": [
+"Heap",
+"trackers"
+],
+"histats.com": [
+"Histats",
+"trackers"
+],
+"hm.baidu.com": [
+"Baidu Analytics",
+"trackers"
+],
+"hotjar.com": [
+"Hotjar",
+"trackers"
+],
+"hotjar.io": [
+"Hotjar",
+"trackers"
+],
+"hs-analytics.net": [
+"HubSpot tracking",
+"trackers"
+],
+"hs-scripts.com": [
+"HubSpot tracking",
+"trackers"
+],
+"hubspot.net": [
+"HubSpot tracking",
+"trackers"
+],
+"id5-sync.com": [
+"ID5",
+"trackers"
+],
+"impactradius.com": [
+"Impact",
+"trackers"
+],
+"imrworldwide.com": [
+"Nielsen",
+"trackers"
+],
+"indexww.com": [
+"Index Exchange",
+"ads"
+],
+"infolinks.com": [
+"Infolinks",
+"ads"
+],
+"inmobi.com": [
+"InMobi",
+"ads"
+],
+"iterable.com": [
+"Iterable",
+"trackers"
+],
+"jsecoin.com": [
+"Coin miners",
+"miners"
+],
+"juicyads.com": [
+"JuicyAds",
+"ads"
+],
+"kameleoon.eu": [
+"Kameleoon",
+"trackers"
+],
+"kargo.com": [
+"Kargo",
+"ads"
+],
+"kochava.com": [
+"Kochava",
+"trackers"
+],
+"lijit.com": [
+"Sovrn",
+"ads"
+],
+"linksynergy.com": [
+"Rakuten Advertising",
+"trackers"
+],
+"liveramp.com": [
+"LiveRamp",
+"trackers"
+],
+"luckyorange.com": [
+"Lucky Orange",
+"trackers"
+],
+"luckyorange.net": [
+"Lucky Orange",
+"trackers"
+],
+"marketo.net": [
+"Marketo",
+"trackers"
+],
+"matomo.cloud": [
+"Matomo Cloud",
+"trackers"
+],
+"mc.yandex.ru": [
+"Yandex Metrica",
+"trackers"
+],
+"media.net": [
+"Media.net",
+"ads"
+],
+"mediavine.com": [
+"Mediavine",
+"ads"
+],
+"metrika.yandex.ru": [
+"Yandex Metrica",
+"trackers"
+],
+"mgid.com": [
+"MGID",
+"ads"
+],
+"minero.cc": [
+"Coin miners",
+"miners"
+],
+"mixpanel.com": [
+"Mixpanel",
+"trackers"
+],
+"mktoresp.com": [
+"Marketo",
+"trackers"
+],
+"moatads.com": [
+"Moat",
+"ads"
+],
+"monerominer.rocks": [
+"Coin miners",
+"miners"
+],
+"mouseflow.com": [
+"Mouseflow",
+"trackers"
+],
+"mxpnl.com": [
+"Mixpanel",
+"trackers"
+],
+"nr-data.net": [
+"New Relic Browser",
+"trackers"
+],
+"ogury.io": [
+"Ogury",
+"ads"
+],
+"omtrdc.net": [
+"Adobe Analytics",
+"trackers"
+],
+"openx.net": [
+"OpenX",
+"ads"
+],
+"optimizely.com": [
+"Optimizely",
+"trackers"
+],
+"outbrain.com": [
+"Outbrain",
+"ads"
+],
+"outbrainimg.com": [
+"Outbrain",
+"ads"
+],
+"pagead2.googlesyndication.com": [
+"Google Ads",
+"ads"
+],
+"pardot.com": [
+"Pardot",
+"trackers"
+],
+"parsely.com": [
+"Parse.ly",
+"trackers"
+],
+"pixel.facebook.com": [
+"Meta (Facebook)",
+"social"
+],
+"popads.net": [
+"PopAds",
+"ads"
+],
+"popcash.net": [
+"PopAds",
+"ads"
+],
+"presage.io": [
+"Ogury",
+"ads"
+],
+"primis.tech": [
+"Primis",
+"ads"
+],
+"propellerads.com": [
+"PropellerAds",
+"ads"
+],
+"propellerclick.com": [
+"PropellerAds",
+"ads"
+],
+"pubmatic.com": [
+"PubMatic",
+"ads"
+],
+"px.ads.linkedin.com": [
+"LinkedIn Insight",
+"social"
+],
+"q.quora.com": [
+"Quora Pixel",
+"social"
+],
+"quantcount.com": [
+"Quantcast",
+"ads"
+],
+"quantserve.com": [
+"Quantcast",
+"ads"
+],
+"quantummetric.com": [
+"Quantum Metric",
+"trackers"
+],
+"revcontent.com": [
+"Revcontent",
+"ads"
+],
+"rlcdn.com": [
+"LiveRamp",
+"trackers"
+],
+"rubiconproject.com": [
+"Rubicon / Magnite",
+"ads"
+],
+"sc-static.net": [
+"Snap Pixel",
+"social"
+],
+"scorecardresearch.com": [
+"Comscore",
+"trackers"
+],
+"seedtag.com": [
+"Seedtag",
+"ads"
+],
+"segment.com": [
+"Segment",
+"trackers"
+],
+"segment.io": [
+"Segment",
+"trackers"
+],
+"sharethis.com": [
+"ShareThis",
+"social"
+],
+"sharethrough.com": [
+"Sharethrough",
+"ads"
+],
+"smaato.net": [
+"Smaato",
+"ads"
+],
+"smartadserver.com": [
+"Smart AdServer",
+"ads"
+],
+"snap.licdn.com": [
+"LinkedIn Insight",
+"social"
+],
+"sovrn.com": [
+"Sovrn",
+"ads"
+],
+"spotxchange.com": [
+"SpotX",
+"ads"
+],
+"ssl.google-analytics.com": [
+"Google Analytics",
+"trackers"
+],
+"statcounter.com": [
+"Statcounter",
+"trackers"
+],
+"static.ads-twitter.com": [
+"X (Twitter)",
+"social"
+],
+"supersonicads.com": [
+"ironSource",
+"ads"
+],
+"taboola.com": [
+"Taboola",
+"ads"
+],
+"tapad.com": [
+"Tapad",
+"trackers"
+],
+"teads.tv": [
+"Teads",
+"ads"
+],
+"tealiumiq.com": [
+"Tealium",
+"trackers"
+],
+"testsafebrowsing.appspot.com": [
+"Shield test page",
+"danger"
+],
+"tiqcdn.com": [
+"Tealium",
+"trackers"
+],
+"tr.snapchat.com": [
+"Snap Pixel",
+"social"
+],
+"trafficjunky.net": [
+"TrafficJunky",
+"ads"
+],
+"triplelift.com": [
+"TripleLift",
+"ads"
+],
+"undertone.com": [
+"Undertone",
+"ads"
+],
+"unityads.unity3d.com": [
+"Unity Ads",
+"ads"
+],
+"unrulymedia.com": [
+"Unruly",
+"ads"
+],
+"vidazoo.com": [
+"Vidazoo",
+"ads"
+],
+"visualwebsiteoptimizer.com": [
+"VWO",
+"trackers"
+],
+"webmine.cz": [
+"Coin miners",
+"miners"
+],
+"webminepool.com": [
+"Coin miners",
+"miners"
+],
+"yieldmo.com": [
+"Yieldmo",
+"ads"
+],
+"zemanta.com": [
+"Zemanta",
+"ads"
+],
+"zenaps.com": [
+"Awin",
+"trackers"
+],
+"zeotap.com": [
+"Zeotap",
+"trackers"
+]
+}

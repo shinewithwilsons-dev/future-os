@@ -1,0 +1,51 @@
+#!/bin/sh
+# Future OS Server: control panel on https://SERVER:9090, SSH, firewall with only those two open,
+# automatic security updates on. Server edition only.
+set -e
+mkdir -p /var/lib/future-shield/vault && chmod 700 /var/lib/future-shield/vault
+[ -f /usr/share/cockpit/future-os/manifest.json ] || { echo "1700: Future OS panel files missing" >&2; exit 1; }
+# Cockpit opens on the Future OS page
+mkdir -p /etc/cockpit
+grep -q '^\[WebService\]' /etc/cockpit/cockpit.conf 2>/dev/null || cat >> /etc/cockpit/cockpit.conf <<'CONF'
+[WebService]
+LoginTitle=Future OS Server
+CONF
+systemctl enable cockpit.socket ssh.service clamav-freshclam.service clamav-daemon.service 2>/dev/null || true
+# firewall: deny incoming except SSH and the panel. ufw can't load rules inside a chroot, so a
+# one-time service sets it up on first boot.
+if command -v ufw >/dev/null; then
+  cat > /etc/systemd/system/future-server-firewall.service <<'UNIT'
+[Unit]
+Description=Future OS Server: first-boot firewall (SSH and control panel only)
+After=network-pre.target ufw.service
+ConditionPathExists=!/var/lib/future-shield/firewall-done
+
+[Service]
+Type=oneshot
+ExecStart=/usr/sbin/ufw default deny incoming
+ExecStart=/usr/sbin/ufw default allow outgoing
+ExecStart=/usr/sbin/ufw allow 22/tcp
+ExecStart=/usr/sbin/ufw allow 9090/tcp
+ExecStart=/usr/sbin/ufw --force enable
+ExecStartPost=/usr/bin/touch /var/lib/future-shield/firewall-done
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+  systemctl enable ufw.service future-server-firewall.service 2>/dev/null || true
+fi
+# automatic security updates
+cat > /etc/apt/apt.conf.d/20auto-upgrades <<'APT'
+APT::Periodic::Update-Package-Lists "1";
+APT::Periodic::Unattended-Upgrade "1";
+APT
+# real-time scanning of the places servers receive files
+mkdir -p /etc/clamav
+if [ -f /etc/clamav/clamd.conf ]; then
+  for d in /home /srv /var/www /tmp; do grep -q "^OnAccessIncludePath $d\$" /etc/clamav/clamd.conf || echo "OnAccessIncludePath $d" >> /etc/clamav/clamd.conf; done
+  grep -q '^OnAccessExcludeUname clamav' /etc/clamav/clamd.conf || echo 'OnAccessExcludeUname clamav' >> /etc/clamav/clamd.conf
+  grep -q '^OnAccessPrevention' /etc/clamav/clamd.conf || echo 'OnAccessPrevention yes' >> /etc/clamav/clamd.conf
+fi
+systemctl enable clamav-clamonacc.service 2>/dev/null || true
+mkdir -p /var/lib/future-shield/vault && chmod 700 /var/lib/future-shield/vault
+echo "1700: Future OS Server panel ready on port 9090"

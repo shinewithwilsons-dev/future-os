@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "future-orb"
+version = "0.4.1"
+description = "Future OS desktop orb: a floating button that talks to your local Ultron assistant"
+requires-python = ">=3.11"
+license = {text = "GPL-3.0-or-later"}
+dependencies = ["PySide6>=6.5"]
+
+[project.gui-scripts]
+future-orb = "future_orb.app:main"
+
+[project.scripts]
+future-ai = "future_orb.aiconfig:main"
+
+[tool.setuptools.packages.find]
+include = ["future_orb*"]

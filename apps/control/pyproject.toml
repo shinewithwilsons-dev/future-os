@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "future-control"
+version = "0.3.4"
+description = "Future Control Centre: everyday settings, snapshots and backup for Future OS"
+requires-python = ">=3.11"
+license = {text = "GPL-3.0-or-later"}
+dependencies = ["PySide6>=6.5"]
+
+[project.gui-scripts]
+future-control = "future_control.app:main"
+
+[tool.setuptools.packages.find]
+include = ["future_control*"]
