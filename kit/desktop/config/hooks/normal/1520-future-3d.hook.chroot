@@ -1,0 +1,6 @@
+#!/bin/sh
+# Future OS: Blender for 3D (models, materials, renders, 3D titles) - fills the Adobe Dimension/Substance slot.
+set -e
+apt-get install -y --no-install-recommends blender
+blender --version 2>/dev/null | head -1 | grep -q "^Blender "
+echo "future-os: 3D ready ($(blender --version 2>/dev/null | head -1))"

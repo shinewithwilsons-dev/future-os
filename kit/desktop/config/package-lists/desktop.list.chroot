@@ -1,0 +1,11 @@
+# Desktop
+task-kde-desktop
+sddm
+chromium
+chromium-l10n
+network-manager
+pipewire
+wireplumber
+flatpak
+plasma-discover-backend-flatpak
+fonts-noto

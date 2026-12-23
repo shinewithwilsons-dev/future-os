@@ -1,0 +1,3 @@
+body { width: 340px; padding: 14px; }
+#who { max-height: 170px; overflow: auto; }
+#open { margin-top: 4px; }

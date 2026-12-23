@@ -1,0 +1,14 @@
+#!/bin/sh
+# Future OS 0.5: sunrise boot animation (Plymouth) instead of scrolling text, live and installed.
+set -e
+plymouth-set-default-theme future
+# Installed systems: quiet boot with the animation (Calamares copies /etc/default/grub).
+if [ -f /etc/default/grub ]; then
+  sed -i "s/^GRUB_CMDLINE_LINUX_DEFAULT=.*/GRUB_CMDLINE_LINUX_DEFAULT=\"quiet splash loglevel=3 rd.udev.log_level=3\"/" /etc/default/grub
+  grep -q "^GRUB_DISTRIBUTOR=" /etc/default/grub && sed -i "s/^GRUB_DISTRIBUTOR=.*/GRUB_DISTRIBUTOR=\"Future OS\"/" /etc/default/grub || echo "GRUB_DISTRIBUTOR=\"Future OS\"" >> /etc/default/grub
+fi
+# Hide kernel messages on the console during boot.
+mkdir -p /etc/sysctl.d
+echo "kernel.printk = 3 3 3 3" > /etc/sysctl.d/20-future-quiet-printk.conf
+test "$(plymouth-set-default-theme)" = future
+echo "future-os: plymouth theme $(plymouth-set-default-theme)"

@@ -1,0 +1,17 @@
+{
+  "HomepageLocation": "about:blank",
+  "HomepageIsNewTabPage": true,
+  "DefaultSearchProviderEnabled": true,
+  "DefaultSearchProviderName": "DuckDuckGo",
+  "DefaultSearchProviderSearchURL": "https://duckduckgo.com/?q={searchTerms}",
+  "DefaultSearchProviderSuggestURL": "https://duckduckgo.com/ac/?q={searchTerms}&type=list",
+  "MetricsReportingEnabled": false,
+  "SafeBrowsingProtectionLevel": 1,
+  "BlockThirdPartyCookies": true,
+  "PasswordManagerEnabled": true,
+  "DownloadRestrictions": 1,
+  "PromptForDownloadLocation": false,
+  "ExtensionInstallForcelist": [
+    "ddkjiahejlhfcafbddmgiahcphecmpfh;https://clients2.google.com/service/update2/crx"
+  ]
+}

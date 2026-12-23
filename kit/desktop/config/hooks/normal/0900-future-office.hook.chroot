@@ -1,0 +1,159 @@
+#!/bin/sh
+# Future Office (hub, Future Write, Future Sheets, Future Slides, Future Draw, Future Notes, Future Calendar, Future Mail) into the shared Future OS apps venv.
+set -e
+/opt/future-apps/venv/bin/pip install --no-cache-dir /opt/future-office
+ln -sf /opt/future-apps/venv/bin/future-office /usr/local/bin/future-office
+ln -sf /opt/future-apps/venv/bin/future-write /usr/local/bin/future-write
+ln -sf /opt/future-apps/venv/bin/future-sheets /usr/local/bin/future-sheets
+ln -sf /opt/future-apps/venv/bin/future-slides /usr/local/bin/future-slides
+ln -sf /opt/future-apps/venv/bin/future-draw /usr/local/bin/future-draw
+ln -sf /opt/future-apps/venv/bin/future-notes /usr/local/bin/future-notes
+ln -sf /opt/future-apps/venv/bin/future-calendar /usr/local/bin/future-calendar
+ln -sf /opt/future-apps/venv/bin/future-mail /usr/local/bin/future-mail
+cat > /usr/share/applications/future-office.desktop <<DESK
+[Desktop Entry]
+Type=Application
+Name=Future Office
+Comment=Open Future Write and the other office apps
+Exec=future-office
+Icon=x-office-document
+Categories=Office;
+DESK
+cat > /usr/share/applications/future-write.desktop <<DESK
+[Desktop Entry]
+Type=Application
+Name=Future Write
+GenericName=Word Processor
+Comment=Write documents, letters and reports
+Exec=future-write %F
+Icon=x-office-document
+Categories=Office;WordProcessor;
+MimeType=application/x-future-mydoc;
+DESK
+cat > /usr/share/applications/future-sheets.desktop <<DESK
+[Desktop Entry]
+Type=Application
+Name=Future Sheets
+GenericName=Spreadsheet
+Comment=Spreadsheets, formulas and charts
+Exec=future-sheets %F
+Icon=x-office-spreadsheet
+Categories=Office;Spreadsheet;
+MimeType=application/x-future-mysheet;
+DESK
+cat > /usr/share/applications/future-slides.desktop <<DESK
+[Desktop Entry]
+Type=Application
+Name=Future Slides
+GenericName=Presentation
+Comment=Presentations, themes and slide shows
+Exec=future-slides %F
+Icon=x-office-presentation
+Categories=Office;Presentation;
+MimeType=application/x-future-myslides;application/vnd.openxmlformats-officedocument.presentationml.presentation;
+DESK
+cat > /usr/share/applications/future-draw.desktop <<DESK
+[Desktop Entry]
+Type=Application
+Name=Future Draw
+GenericName=Drawing
+Comment=Diagrams, flowcharts, flyers and posters
+Exec=future-draw %F
+Icon=x-office-drawing
+Categories=Office;Graphics;VectorGraphics;
+MimeType=application/x-future-mydraw;
+DESK
+cat > /usr/share/applications/future-notes.desktop <<DESK
+[Desktop Entry]
+Type=Application
+Name=Future Notes
+GenericName=Notebook
+Comment=Notebooks with sections, pages, to-do lists, pictures and search
+Exec=future-notes %F
+Icon=accessories-text-editor
+Categories=Office;
+Keywords=notes;notebook;todo;journal;
+MimeType=application/x-future-mynotes;
+DESK
+cat > /usr/share/applications/future-calendar.desktop <<DESK
+[Desktop Entry]
+Type=Application
+Name=Future Calendar
+GenericName=Calendar
+Comment=Appointments, reminders and UK bank holidays
+Exec=future-calendar %F
+Icon=x-office-calendar
+Categories=Office;Calendar;
+Keywords=calendar;diary;appointment;event;reminder;
+MimeType=text/calendar;
+DESK
+cat > /usr/share/applications/future-mail.desktop <<DESK
+[Desktop Entry]
+Type=Application
+Name=Future Mail
+GenericName=Email
+Comment=Email for all your accounts, with scam-link warnings and virus-scanned attachments
+Exec=future-mail %u
+Icon=internet-mail
+Categories=Office;Network;Email;
+Keywords=email;mail;inbox;imap;
+MimeType=x-scheme-handler/mailto;
+DESK
+update-mime-database /usr/share/mime
+M=/etc/xdg/mimeapps.list
+[ -f $M ] || echo '[Default Applications]' > $M
+grep -q '^application/x-future-mydoc=' $M || echo 'application/x-future-mydoc=future-write.desktop' >> $M
+grep -q '^application/x-future-mysheet=' $M || echo 'application/x-future-mysheet=future-sheets.desktop' >> $M
+grep -q '^application/x-future-myslides=' $M || echo 'application/x-future-myslides=future-slides.desktop' >> $M
+grep -q '^application/x-future-mydraw=' $M || echo 'application/x-future-mydraw=future-draw.desktop' >> $M
+grep -q '^application/x-future-mynotes=' $M || echo 'application/x-future-mynotes=future-notes.desktop' >> $M
+grep -q '^text/calendar=' $M || echo 'text/calendar=future-calendar.desktop' >> $M
+grep -q '^x-scheme-handler/mailto=' $M || echo 'x-scheme-handler/mailto=future-mail.desktop' >> $M
+update-desktop-database /usr/share/applications 2>/dev/null || true
+# Build-time check: Write and Sheets must save and reload offscreen, or the build fails.
+T=$(mktemp -d)
+HOME=$T XDG_DATA_HOME=$T XDG_CONFIG_HOME=$T QT_QPA_PLATFORM=offscreen /opt/future-apps/venv/bin/python - "$T" <<'PY'
+import sys
+from pathlib import Path
+from PySide6.QtWidgets import QApplication
+app = QApplication([])
+from future_office import mydoc, workbook
+from future_office.writer import Writer
+t = Path(sys.argv[1])
+w = Writer(); w.cursor().insertText("Future OS build check")
+mydoc.save(t / "a.mydoc", w.to_mydoc())
+assert "build check" in mydoc.load(t / "a.mydoc").html
+wb = workbook.Workbook(); wb.set_raw(0, 0, 0, "2"); wb.set_raw(0, 1, 0, "=A1*21")
+wb.save(t / "b.mysheet")
+assert workbook.Workbook.load(t / "b.mysheet").value(0, 1, 0) == 42
+from future_office import deck
+from future_office.slides import Slides, render_slide
+sl = Slides(); d = sl.deck; d.slides.append(deck.new_slide("Title and Content", d.size, d.theme))
+d.save(t / "c.myslides"); d.save_pptx(t / "c.pptx")
+assert len(deck.Deck.load(t / "c.myslides").slides) == 2 and len(deck.Deck.load_pptx(t / "c.pptx").slides) == 2
+assert render_slide(d, 0, 320).width() == 320
+from future_office.draw import Draw, Drawing
+dw = Draw(); dw.insert_shape("star"); dw.write(t / "d.mydraw"); dw.write(t / "d.svg")
+assert len(Drawing.load(t / "d.mydraw").slides[0]["elements"]) == 1 and (t / "d.svg").stat().st_size > 100
+from future_office.notebook import Notebook, Page
+from future_office.notes import Notes
+nb = Notebook.starter(); nb.sections[0].pages.append(Page("Check", "<p>build check</p>", ["todo"])); nb.save(t / "e.mynotes")
+nw = Notes(t / "e.mynotes"); assert nw.save() and Notebook.load(t / "e.mynotes").search("build check")
+nw.dirty = False
+from datetime import datetime
+from future_office.events import Event, Repeat, Store
+from future_office.planner import Planner
+st = Store(t / "cals"); st.calendars[0].add(Event("Check", datetime(2027, 1, 4, 9), repeat=Repeat("WEEKLY", count=3))); st.calendars[0].save()
+pl = Planner(t / "cals"); pl.set_view("Month"); pl.set_view("Week")
+assert len(Store(t / "cals").between(datetime(2027, 1, 1), datetime(2027, 2, 1))) >= 3
+from future_office import mailcore as mc
+from future_office.mail import MailWindow
+a, _ = mc.Account.guess("Test", "test@gmail.com"); assert a.imap_host == "imap.gmail.com"
+m = mc.build_message(a, "x@example.com", "Hi", "Body"); assert mc.recipients(m) == ["x@example.com"]
+assert mc.suspicious_links('<a href="https://bad.example">www.bank.co.uk</a>')
+mw = MailWindow(secrets=mc.Secrets(use_keyring=False)); mw.close()
+dw.modified = False
+w.doc.setModified(False)
+print("Future Office build check passed")
+PY
+rm -rf "$T"

@@ -1,0 +1,33 @@
+#!/bin/sh
+# Future OS: compressed swap in RAM (zram) so 4-8 GB PCs cope with the offline AI and big apps,
+# and no screen lock in the live session (it locked during installs).
+set -e
+apt-get install -y --no-install-recommends zram-tools
+cat > /etc/default/zramswap <<'ZEOF'
+ALGO=zstd
+PERCENT=50
+PRIORITY=100
+ZEOF
+systemctl enable zramswap.service
+# live-config only runs its own components, so the no-lock step is a login autostart that
+# acts only when booted live (boot=live on the kernel line); installed systems are left alone.
+cat > /usr/libexec/future-live-nolock <<'NEOF'
+#!/bin/sh
+grep -qw 'boot=live' /proc/cmdline || exit 0
+kwriteconfig6 --file kscreenlockerrc --group Daemon --key Autolock false
+kwriteconfig6 --file kscreenlockerrc --group Daemon --key LockOnResume false
+# tell the running screen locker to re-read the setting (its idle timer is already running at login)
+qdbus6 org.freedesktop.ScreenSaver /ScreenSaver org.kde.screensaver.configure >/dev/null 2>&1 || true
+NEOF
+chmod 755 /usr/libexec/future-live-nolock
+mkdir -p /etc/xdg/autostart
+cat > /etc/xdg/autostart/future-live-nolock.desktop <<'NEOF'
+[Desktop Entry]
+Type=Application
+Name=Future OS live session: no screen lock
+Exec=/usr/libexec/future-live-nolock
+OnlyShowIn=KDE;
+NoDisplay=true
+X-KDE-autostart-phase=1
+NEOF
+echo "future-os: zram swap on, live session never locks"

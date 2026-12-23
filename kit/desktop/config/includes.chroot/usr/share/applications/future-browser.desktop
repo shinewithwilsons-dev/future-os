@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name=Future Browser
+GenericName=Web Browser
+Comment=Browse the web. Works with Chrome Web Store extensions.
+Exec=chromium %U
+Icon=future-browser
+StartupWMClass=chromium
+Categories=Network;WebBrowser;
+MimeType=text/html;x-scheme-handler/http;x-scheme-handler/https;application/xhtml+xml;
+Actions=new-private;
+[Desktop Action new-private]
+Name=New private window
+Exec=chromium --incognito

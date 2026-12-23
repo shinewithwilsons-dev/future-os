@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Uninstall Windows Programs
+Comment=Remove Windows programs installed with Wine
+Exec=wine uninstaller
+Icon=wine-uninstaller
+Categories=System;
+Keywords=wine;windows;uninstall;

@@ -1,0 +1,8 @@
+PRETTY_NAME="Future OS 0.6.2 (Dawn)"
+NAME="Future OS"
+VERSION_ID="0.6.2"
+VERSION="0.6.2 (Dawn)"
+VERSION_CODENAME=trixie
+ID=futureos
+ID_LIKE=debian
+HOME_URL="https://example.invalid/futureos"

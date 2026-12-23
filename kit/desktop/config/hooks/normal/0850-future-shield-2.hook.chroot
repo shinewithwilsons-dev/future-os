@@ -1,0 +1,22 @@
+#!/bin/sh
+# Future Shield 0.2: vault folder, root helper check, weekly scan timer for every user.
+set -e
+install -d -m 0755 -o root -g root /var/lib/future-shield
+install -d -m 0700 -o root -g root /var/lib/future-shield/vault
+install -d -m 0755 -o root -g root /var/lib/future-shield/index
+systemctl --global enable future-shield-scan.timer
+# the helper must import with the venv's Python, as root, with an isolated environment
+/usr/libexec/future-shield-helper vault-index >/dev/null
+rm -f /var/lib/future-shield/index/0.json
+# the app must start offscreen and build every page
+QT_QPA_PLATFORM=offscreen HOME=/tmp/fs-check XDG_CONFIG_HOME=/tmp/fs-check/c XDG_DATA_HOME=/tmp/fs-check/d \
+  /opt/future-apps/venv/bin/python3 -c "
+from PySide6.QtWidgets import QApplication
+app = QApplication([])
+from future_shield import checks
+from future_shield.app import Window
+w = Window(results=[checks.Status('Antivirus', checks.GOOD, 'ok')])
+for k in w.pages: w.go(k)
+print('future-shield 0.2: OK')
+"
+rm -rf /tmp/fs-check

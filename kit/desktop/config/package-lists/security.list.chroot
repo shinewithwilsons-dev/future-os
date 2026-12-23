@@ -1,0 +1,11 @@
+# Future Shield
+clamav
+clamav-daemon
+clamav-freshclam
+clamtk
+ufw
+apparmor
+apparmor-profiles
+apparmor-utils
+rkhunter
+unattended-upgrades

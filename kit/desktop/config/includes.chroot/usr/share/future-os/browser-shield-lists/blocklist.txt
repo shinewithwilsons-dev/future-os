@@ -1,0 +1,126 @@
+# Future Shield for Future Browser: what gets blocked.
+# Format:  category | company | domain [domain ...]
+# category: ads, trackers, social (social-media trackers on other sites), miners, danger (known scam/malware hosts)
+# A domain blocks itself and all its subdomains, but only for third-party requests (visiting the site itself still works),
+# except "miners" and "danger", which are always blocked.
+ads | Google Ads | doubleclick.net googleadservices.com googlesyndication.com adservice.google.com pagead2.googlesyndication.com 2mdn.net googletagservices.com
+ads | Amazon Ads | amazon-adsystem.com aax.amazon-adsystem.com assoc-amazon.com
+ads | Microsoft Ads | ads.microsoft.com bat.bing.com
+ads | Criteo | criteo.com criteo.net
+ads | Taboola | taboola.com
+ads | Outbrain | outbrain.com outbrainimg.com
+ads | AppNexus / Xandr | adnxs.com adnxs-simple.com
+ads | Rubicon / Magnite | rubiconproject.com
+ads | PubMatic | pubmatic.com
+ads | OpenX | openx.net
+ads | Index Exchange | casalemedia.com indexww.com
+ads | The Trade Desk | adsrvr.org
+ads | Media.net | media.net
+ads | Sovrn | lijit.com sovrn.com
+ads | Smart AdServer | smartadserver.com
+ads | Teads | teads.tv
+ads | Yieldmo | yieldmo.com
+ads | Sharethrough | sharethrough.com
+ads | TripleLift | 3lift.com triplelift.com
+ads | GumGum | gumgum.com
+ads | Adform | adform.net adformdsp.net
+ads | Yahoo Ads | ads.yahoo.com advertising.com adtech.de
+ads | Zemanta | zemanta.com
+ads | Revcontent | revcontent.com
+ads | MGID | mgid.com
+ads | PropellerAds | propellerads.com propellerclick.com
+ads | PopAds | popads.net popcash.net
+ads | AdRoll | adroll.com
+ads | Quantcast | quantserve.com quantcount.com
+ads | Moat | moatads.com
+ads | IAS | adsafeprotected.com
+ads | DoubleVerify | doubleverify.com
+ads | Unruly | unrulymedia.com
+ads | Seedtag | seedtag.com
+ads | Undertone | undertone.com
+ads | Kargo | kargo.com
+ads | Ogury | ogury.io presage.io
+ads | InMobi | inmobi.com
+ads | Unity Ads | unityads.unity3d.com
+ads | AppLovin | applovin.com applvn.com
+ads | ironSource | supersonicads.com
+ads | Adcash | adcash.com
+ads | ExoClick | exoclick.com
+ads | JuicyAds | juicyads.com
+ads | TrafficJunky | trafficjunky.net
+ads | Infolinks | infolinks.com
+ads | Ezoic | ezoic.net ezojs.com
+ads | Mediavine | mediavine.com
+ads | Raptive | adthrive.com
+ads | Freestar | freestar.io
+ads | Primis | primis.tech
+ads | Vidazoo | vidazoo.com
+ads | Connatix | connatix.com
+ads | SpotX | spotxchange.com
+ads | Smaato | smaato.net
+trackers | Google Analytics | google-analytics.com googletagmanager.com analytics.google.com ssl.google-analytics.com
+trackers | Adobe Analytics | omtrdc.net demdex.net everesttech.net 2o7.net
+trackers | Hotjar | hotjar.com hotjar.io
+trackers | Microsoft Clarity | clarity.ms
+trackers | Mixpanel | mixpanel.com mxpnl.com
+trackers | Segment | segment.com segment.io
+trackers | Amplitude | amplitude.com
+trackers | Heap | heapanalytics.com
+trackers | FullStory | fullstory.com
+trackers | Mouseflow | mouseflow.com
+trackers | Crazy Egg | crazyegg.com
+trackers | Lucky Orange | luckyorange.com luckyorange.net
+trackers | Quantum Metric | quantummetric.com
+trackers | ContentSquare | contentsquare.net
+trackers | Comscore | scorecardresearch.com comscore.com
+trackers | Nielsen | imrworldwide.com
+trackers | Chartbeat | chartbeat.com chartbeat.net
+trackers | Parse.ly | parsely.com
+trackers | New Relic Browser | nr-data.net
+trackers | Yandex Metrica | mc.yandex.ru metrika.yandex.ru
+trackers | Baidu Analytics | hm.baidu.com
+trackers | Oracle BlueKai | bluekai.com
+trackers | LiveRamp | rlcdn.com liveramp.com
+trackers | Lotame | crwdcntrl.net
+trackers | Tapad | tapad.com
+trackers | ID5 | id5-sync.com
+trackers | Neustar | agkn.com
+trackers | Eyeota | eyeota.net
+trackers | Zeotap | zeotap.com
+trackers | BounceX / Wunderkind | bounceexchange.com
+trackers | Optimizely | optimizely.com
+trackers | VWO | visualwebsiteoptimizer.com
+trackers | Kameleoon | kameleoon.eu
+trackers | Branch | app.link branch.io
+trackers | AppsFlyer | appsflyer.com
+trackers | Adjust | adjust.com
+trackers | Kochava | kochava.com
+trackers | Braze | braze.com appboy.com
+trackers | Iterable | iterable.com
+trackers | Sentry session replay | browser.sentry-cdn.com
+trackers | Bing UET | clarity.ms
+trackers | Impact | impactradius.com
+trackers | Rakuten Advertising | linksynergy.com
+trackers | Awin | awin1.com zenaps.com
+trackers | CJ Affiliate | emjcd.com dpbolvw.net anrdoezrs.net
+trackers | Pardot | pardot.com
+trackers | HubSpot tracking | hs-analytics.net hs-scripts.com hubspot.net
+trackers | Marketo | mktoresp.com marketo.net
+trackers | Salesforce Interactions | evgnet.com
+trackers | Matomo Cloud | matomo.cloud
+trackers | Statcounter | statcounter.com
+trackers | Histats | histats.com
+trackers | Tealium | tiqcdn.com tealiumiq.com
+trackers | Ensighten | ensighten.com
+social | Meta (Facebook) | connect.facebook.net facebook.net pixel.facebook.com
+social | X (Twitter) | analytics.twitter.com static.ads-twitter.com ads-api.twitter.com
+social | LinkedIn Insight | snap.licdn.com px.ads.linkedin.com
+social | TikTok Pixel | analytics.tiktok.com
+social | Pinterest Tag | ct.pinterest.com
+social | Snap Pixel | sc-static.net tr.snapchat.com
+social | Reddit Pixel | alb.reddit.com
+social | Quora Pixel | q.quora.com
+social | AddThis | addthis.com
+social | ShareThis | sharethis.com
+miners | Coin miners | coinhive.com coin-hive.com authedmine.com crypto-loot.com cryptoloot.pro webmine.cz minero.cc jsecoin.com coinimp.com webminepool.com monerominer.rocks
+danger | Shield test page | testsafebrowsing.appspot.com

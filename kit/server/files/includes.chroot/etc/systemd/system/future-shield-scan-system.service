@@ -1,0 +1,10 @@
+[Unit]
+Description=Future Shield: scan the server for viruses (infected files go to the vault)
+After=clamav-daemon.service
+Wants=clamav-daemon.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/future-server-scan
+Nice=10
+IOSchedulingClass=idle

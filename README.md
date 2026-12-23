@@ -19,13 +19,17 @@ The user manual is in [docs/user-manual.md](docs/user-manual.md).
 | `apps/archive` | Future Archive: zip and 7z tool |
 | `apps/browser-shield` | Browser extension that blocks trackers and dangerous sites for Future Shield |
 | `apps/server-panel` | Future OS page for the Cockpit web console (Server edition) |
-| `kit` | The live-build kit that turns all of this into a bootable ISO |
+| `apps/shield` | Future Shield: antivirus, firewall, vault and scan history |
+| `kit/desktop` | The live-build kit that turns all of this into the desktop ISO |
+| `kit/server` | The Server edition profile, made from the desktop kit |
 | `docs` | User manual |
 
 ## Building the ISO
 
 You need a Debian 13 machine or virtual machine with about 25 GB free.
-See [kit/README.md](kit/README.md). A desktop build downloads several
+See [kit/desktop/README.md](kit/desktop/README.md). The kit expects the
+apps copied into `config/includes.chroot/opt/`; the README in that folder
+explains how. A desktop build downloads several
 gigabytes and takes one to two hours.
 
 ## Running the tests

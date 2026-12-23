@@ -1,0 +1,59 @@
+#!/bin/sh
+# Future Link: phones and tablets alongside Future OS (KDE Connect underneath) with Ultron shortcuts.
+# KDE Connect's ports are opened for the local network only, on first boot (ufw can't load rules in a chroot).
+set -e
+/opt/future-apps/venv/bin/pip install --no-cache-dir /opt/future-link
+ln -sf /opt/future-apps/venv/bin/future-link /usr/local/bin/future-link
+ln -sf /opt/future-apps/venv/bin/future-link-ask /usr/local/bin/future-link-ask
+cat > /usr/share/applications/future-link.desktop <<DESK
+[Desktop Entry]
+Type=Application
+Name=Future Link
+GenericName=Phone and tablet link
+Comment=Pair your phone or tablet: send files and text, ring it, and ask Ultron from it
+Exec=future-link
+Icon=future-link
+Categories=Network;Utility;
+Keywords=phone;android;tablet;iphone;link;share;sms;notifications;ring;kde connect;
+DESK
+# keep KDE Connect's own settings app out of the menu; Future Link is the front door
+for f in /usr/share/applications/org.kde.kdeconnect.app.desktop; do
+  [ -f "$f" ] && ! grep -q '^NoDisplay=' "$f" && sed -i '0,/^\[Desktop Entry\]/s//[Desktop Entry]\nNoDisplay=true/' "$f"
+done
+cat > /etc/systemd/system/future-link-firewall.service <<'UNIT'
+[Unit]
+Description=Future Link: allow phone linking from the local network only
+After=ufw.service
+ConditionPathExists=!/var/lib/future-link/firewall-done
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh -c 'for n in 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16; do for p in tcp udp; do /usr/sbin/ufw allow proto $p from $n to any port 1714:1764 comment "Future Link"; done; done'
+ExecStartPost=/bin/mkdir -p /var/lib/future-link
+ExecStartPost=/usr/bin/touch /var/lib/future-link/firewall-done
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+systemctl enable future-link-firewall.service
+gtk-update-icon-cache -f -t /usr/share/icons/hicolor 2>/dev/null || true
+# Build-time check: the window opens, pairing state parses, and shortcuts only ever call future-link-ask
+T=$(mktemp -d)
+HOME=$T XDG_CONFIG_HOME=$T QT_QPA_PLATFORM=offscreen /opt/future-apps/venv/bin/python - "$T" <<'PY'
+import sys
+from pathlib import Path
+from PySide6.QtWidgets import QApplication
+app = QApplication([])
+from future_link import core, app as A
+class R(core.Runner):
+    def run(self, cmd, timeout=20):
+        return (0, "- Phone: p1 (paired and reachable)") if "--list-devices" in cmd else (0, "")
+link = core.Link(R(), config=Path(sys.argv[1]) / "kdeconnect")
+w = A.LinkWindow(link)
+assert w.list.count() == 1 and w.b_send.isEnabled()
+link.set_shortcuts("p1", True)
+txt = (Path(sys.argv[1]) / "kdeconnect/p1/kdeconnect_runcommand/config").read_text()
+assert txt.count("future-link-ask") == 4 and "rm " not in txt
+print("Future Link build check passed")
+PY
+rm -rf "$T"

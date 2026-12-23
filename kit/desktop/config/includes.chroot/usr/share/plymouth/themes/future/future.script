@@ -1,0 +1,90 @@
+# Future OS boot screen: pulsing sunrise mark, wordmark, Sunrise-coloured progress, disk password prompt.
+Window.SetBackgroundTopColor(0.04, 0.06, 0.16);
+Window.SetBackgroundBottomColor(0.10, 0.08, 0.24);
+W = Window.GetWidth(); H = Window.GetHeight();
+
+logo.image = Image("logo.png");
+logo.sprite = Sprite(logo.image);
+logo.sprite.SetPosition(W / 2 - logo.image.GetWidth() / 2, H * 0.40 - logo.image.GetHeight() / 2, 1);
+
+word.image = Image("wordmark.png");
+word.sprite = Sprite(word.image);
+word.sprite.SetPosition(W / 2 - word.image.GetWidth() / 2, H * 0.40 + logo.image.GetHeight() / 2 + 6, 1);
+
+bar_y = H * 0.40 + logo.image.GetHeight() / 2 + word.image.GetHeight() + 34;
+bar.bg = Image("progress_bg.png");
+bar.full = Image("progress.png");
+bar.bg_sprite = Sprite(bar.bg);
+bar.bg_sprite.SetPosition(W / 2 - bar.bg.GetWidth() / 2, bar_y, 1);
+bar.sprite = Sprite();
+bar.sprite.SetPosition(W / 2 - bar.bg.GetWidth() / 2, bar_y, 2);
+
+t = 0;
+progress_seen = 0;
+fun refresh_callback() {
+  t++;
+  # gentle sunrise "breathing"
+  logo.sprite.SetOpacity(0.78 + 0.22 * Math.Sin(t / 18));
+  if (!progress_seen) {
+    # no progress reported yet: a short segment sweeps across the bar
+    seg = bar.full.Scale(Math.Int(bar.bg.GetWidth() / 4), bar.bg.GetHeight());
+    bar.sprite.SetImage(seg);
+    span = bar.bg.GetWidth() - seg.GetWidth();
+    pos = (Math.Sin(t / 25) + 1) / 2 * span;
+    bar.sprite.SetX(W / 2 - bar.bg.GetWidth() / 2 + pos);
+  }
+}
+Plymouth.SetRefreshFunction(refresh_callback);
+
+fun progress_callback(duration, progress) {
+  if (progress > 0.02) {
+    progress_seen = 1;
+    w = Math.Int(bar.bg.GetWidth() * progress);
+    if (w < 6) w = 6;
+    bar.sprite.SetImage(bar.full.Scale(w, bar.bg.GetHeight()));
+    bar.sprite.SetX(W / 2 - bar.bg.GetWidth() / 2);
+  }
+}
+Plymouth.SetBootProgressFunction(progress_callback);
+
+# ---- disk password (encrypted installs) ----
+entry.image = Image("entry.png");
+bullet.image = Image("bullet.png");
+prompt.sprite = Sprite();
+entry.sprite = Sprite();
+bullets = [];
+fun clear_password() {
+  prompt.sprite.SetOpacity(0); entry.sprite.SetOpacity(0);
+  for (i = 0; bullets[i]; i++) bullets[i].SetOpacity(0);
+}
+fun display_password_callback(text, count) {
+  label = text; if (!label) label = "Enter the password to unlock your disk";
+  prompt.image = Image.Text(label, 0.94, 0.95, 1.0, 1, "Sans 12");
+  prompt.sprite.SetImage(prompt.image);
+  prompt.sprite.SetPosition(W / 2 - prompt.image.GetWidth() / 2, bar_y + 26, 10);
+  prompt.sprite.SetOpacity(1);
+  entry.sprite.SetImage(entry.image);
+  ex = W / 2 - entry.image.GetWidth() / 2; ey = bar_y + 54;
+  entry.sprite.SetPosition(ex, ey, 10); entry.sprite.SetOpacity(1);
+  for (i = 0; bullets[i]; i++) bullets[i].SetOpacity(0);
+  n = count; if (n > 22) n = 22;
+  for (i = 0; i < n; i++) {
+    if (!bullets[i]) bullets[i] = Sprite(bullet.image);
+    bullets[i].SetPosition(ex + 16 + i * 14, ey + entry.image.GetHeight() / 2 - 6, 11);
+    bullets[i].SetOpacity(1);
+  }
+}
+Plymouth.SetDisplayPasswordFunction(display_password_callback);
+fun display_normal_callback() { clear_password(); }
+Plymouth.SetDisplayNormalFunction(display_normal_callback);
+
+# ---- messages (bottom of screen) ----
+msg.sprite = Sprite();
+fun message_callback(text) {
+  msg.image = Image.Text(text, 0.75, 0.78, 0.9, 1, "Sans 10");
+  msg.sprite.SetImage(msg.image);
+  msg.sprite.SetPosition(W / 2 - msg.image.GetWidth() / 2, H - 48, 10);
+}
+Plymouth.SetMessageFunction(message_callback);
+fun quit_callback() { logo.sprite.SetOpacity(1); }
+Plymouth.SetQuitFunction(quit_callback);

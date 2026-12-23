@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=Future OS
+Description=Future OS sunrise boot screen
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/future
+ScriptFile=/usr/share/plymouth/themes/future/future.script

@@ -1,0 +1,20 @@
+#!/bin/sh
+# Future OS Server: scheduled virus scan of the places a server receives files. Infected files are moved
+# into the vault (kept, but they can't run), and the result goes to last-scan.json for the control panel.
+set -u
+VAULT=/var/lib/future-shield/vault
+OUT=/var/lib/future-shield/last-scan.json
+mkdir -p "$VAULT" && chmod 700 "$VAULT"
+set --
+for d in /home /srv /var/www /tmp; do [ -d "$d" ] && set -- "$@" "$d"; done
+LOG=$(mktemp)
+clamdscan --multiscan --fdpass --infected --move="$VAULT" "$@" >"$LOG" 2>&1
+rc=$?
+found=$(grep -c ' FOUND$' "$LOG")
+moved=$(grep -c ': moved to ' "$LOG")
+if [ "$rc" -le 1 ]; then result=ok; else result=error; fi
+printf '{"time": %s, "threats": %s, "moved_to_vault": %s, "result": "%s"}\n' \
+  "$(date +%s)" "$found" "$moved" "$result" > "$OUT.new" && mv "$OUT.new" "$OUT"
+cat "$LOG"; rm -f "$LOG"
+[ "$rc" -le 1 ] || exit "$rc"
+exit 0

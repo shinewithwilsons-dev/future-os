@@ -1,0 +1,8 @@
+#!/bin/sh
+# Install Future OS's own apps (Future Archive, Future Shield) into one shared environment.
+set -e
+python3 -m venv /opt/future-apps/venv
+/opt/future-apps/venv/bin/pip install --no-cache-dir "/opt/future-archive[gui]" /opt/future-shield
+for app in future-archive future-archive-gui future-shield; do
+  ln -sf /opt/future-apps/venv/bin/$app /usr/local/bin/$app
+done

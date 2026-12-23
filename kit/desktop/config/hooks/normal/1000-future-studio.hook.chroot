@@ -1,0 +1,312 @@
+#!/bin/sh
+# Future Studio: Future Photo (photo editor), Future Vector (illustration, SVG), Future Cut (video editor)
+# and Future PDF (read, mark up, sign, redact, edit text, OCR, fill in and rearrange PDFs; needs tesseract/ocrmypdf
+# from studio.list and PyMuPDF from pip), Future Layout (brochures, magazines, flyers, print-ready PDF) and
+# Future Sound (record, edit and mix audio; uses ffmpeg and scipy). Future Photo's smart tools use OpenCV
+# (opencv-python-headless from pip). Future Motion makes animated titles and motion graphics (exports via ffmpeg).
+# Future Design makes app and web screens, components and clickable prototypes.
+# in the shared Future OS apps venv. Future Cut needs ffmpeg (package list studio.list).
+set -e
+/opt/future-apps/venv/bin/pip install --no-cache-dir /opt/future-studio
+ln -sf /opt/future-apps/venv/bin/future-photo /usr/local/bin/future-photo
+ln -sf /opt/future-apps/venv/bin/future-vector /usr/local/bin/future-vector
+ln -sf /opt/future-apps/venv/bin/future-cut /usr/local/bin/future-cut
+ln -sf /opt/future-apps/venv/bin/future-pdf /usr/local/bin/future-pdf
+ln -sf /opt/future-apps/venv/bin/future-layout /usr/local/bin/future-layout
+ln -sf /opt/future-apps/venv/bin/future-sound /usr/local/bin/future-sound
+ln -sf /opt/future-apps/venv/bin/future-motion /usr/local/bin/future-motion
+ln -sf /opt/future-apps/venv/bin/future-design /usr/local/bin/future-design
+cat > /usr/share/applications/future-photo.desktop <<DESK
+[Desktop Entry]
+Type=Application
+Name=Future Photo
+GenericName=Photo Editor
+Comment=Edit photos and pictures with layers, filters and adjustments
+Exec=future-photo %F
+Icon=future-photo
+Categories=Graphics;2DGraphics;RasterGraphics;Photography;
+MimeType=application/x-future-myphoto;image/openraster;image/png;image/jpeg;image/webp;image/bmp;image/tiff;
+DESK
+# Offered for SVG files but not made the default, so SVGs still open in the image viewer.
+cat > /usr/share/applications/future-vector.desktop <<DESK
+[Desktop Entry]
+Type=Application
+Name=Future Vector
+GenericName=Illustration
+Comment=Draw logos, icons, posters and diagrams, saved as SVG
+Exec=future-vector %F
+Icon=future-vector
+Categories=Graphics;2DGraphics;VectorGraphics;
+MimeType=image/svg+xml;
+DESK
+cat > /usr/share/applications/future-cut.desktop <<DESK
+[Desktop Entry]
+Type=Application
+Name=Future Cut
+GenericName=Video Editor
+Comment=Edit videos: trim, split, titles, fades and music, then export MP4 or WebM
+Exec=future-cut %F
+Icon=future-cut
+Categories=AudioVideo;Video;AudioVideoEditing;
+MimeType=application/x-future-mycut;
+DESK
+cat > /usr/share/applications/future-pdf.desktop <<DESK
+[Desktop Entry]
+Type=Application
+Name=Future PDF
+GenericName=PDF Editor
+Comment=Read, highlight, sign, edit, redact, fill in, combine and split PDF files
+Exec=future-pdf %f
+Icon=future-pdf
+Categories=Office;Viewer;Graphics;
+MimeType=application/pdf;
+DESK
+cat > /usr/share/applications/future-layout.desktop <<DESK
+[Desktop Entry]
+Type=Application
+Name=Future Layout
+GenericName=Page Layout
+Comment=Design brochures, magazines, flyers, posters and cards, then export print-ready PDF
+Exec=future-layout %f
+Icon=future-layout
+Categories=Graphics;Publishing;Office;
+MimeType=application/x-future-mylayout;
+DESK
+# Offered for sound files but not made the default player.
+cat > /usr/share/applications/future-sound.desktop <<DESK
+[Desktop Entry]
+Type=Application
+Name=Future Sound
+GenericName=Audio Editor
+Comment=Record, edit and mix sound: podcasts, voice-overs and music, with effects and noise reduction
+Exec=future-sound %f
+Icon=future-sound
+Categories=AudioVideo;Audio;AudioVideoEditing;Recorder;
+MimeType=application/x-future-mysound;audio/x-wav;audio/wav;audio/flac;audio/mpeg;audio/ogg;audio/x-vorbis+ogg;audio/opus;audio/mp4;audio/aac;
+DESK
+cat > /usr/share/applications/future-motion.desktop <<DESK
+[Desktop Entry]
+Type=Application
+Name=Future Motion
+GenericName=Motion Graphics
+Comment=Animated titles, lower thirds, logo reveals and social posts; export video or transparent overlays
+Exec=future-motion %f
+Icon=future-motion
+Categories=AudioVideo;Video;AudioVideoEditing;Graphics;
+MimeType=application/x-future-mymotion;
+DESK
+cat > /usr/share/applications/future-design.desktop <<DESK
+[Desktop Entry]
+Type=Application
+Name=Future Design
+GenericName=App and Web Design
+Comment=Design app and website screens with reusable components, and click through them as a prototype
+Exec=future-design %f
+Icon=future-design
+Categories=Graphics;Development;Design;
+MimeType=application/x-future-mydesign;
+DESK
+update-mime-database /usr/share/mime
+gtk-update-icon-cache -f -t /usr/share/icons/hicolor 2>/dev/null || true
+M=/etc/xdg/mimeapps.list
+[ -f $M ] || echo '[Default Applications]' > $M
+grep -q '^application/x-future-myphoto=' $M || echo 'application/x-future-myphoto=future-photo.desktop' >> $M
+grep -q '^application/x-future-mycut=' $M || echo 'application/x-future-mycut=future-cut.desktop' >> $M
+grep -q '^application/x-future-mylayout=' $M || echo 'application/x-future-mylayout=future-layout.desktop' >> $M
+grep -q '^application/x-future-mysound=' $M || echo 'application/x-future-mysound=future-sound.desktop' >> $M
+grep -q '^application/x-future-mymotion=' $M || echo 'application/x-future-mymotion=future-motion.desktop' >> $M
+grep -q '^application/x-future-mydesign=' $M || echo 'application/x-future-mydesign=future-design.desktop' >> $M
+grep -q '^application/pdf=' $M || echo 'application/pdf=future-pdf.desktop;org.kde.okular.desktop' >> $M
+update-desktop-database /usr/share/applications 2>/dev/null || true
+# Build-time check: Future Photo must open, edit, save and reload offscreen, or the build fails.
+T=$(mktemp -d)
+HOME=$T QT_QPA_PLATFORM=offscreen /opt/future-apps/venv/bin/python - "$T" <<'PY'
+import sys
+from pathlib import Path
+from PySide6.QtCore import QPointF
+from PySide6.QtGui import QColor
+from PySide6.QtWidgets import QApplication
+app = QApplication([])
+from future_studio import filters as F
+from future_studio.doc import Photo
+from future_studio.photo import PhotoWindow
+t = Path(sys.argv[1])
+w = PhotoWindow(); w.doc = Photo.new(200, 100); w.new_layer()
+w.set_colour(QColor("red")); w.gradient(QPointF(0, 0), QPointF(200, 0))
+w.run_adjust("Gaussian Blur…", F.FILTERS, {"radius": 2})
+w.write(t / "a.myphoto"); w.write(t / "a.ora"); w.export(str(t / "a.jpg"), 80)
+assert len(Photo.load(t / "a.myphoto").layers) == 2 and len(Photo.load(t / "a.ora").layers) == 2
+w.modified = False
+print("Future Photo build check passed")
+from PySide6.QtGui import QPainterPath
+from future_studio.vector import VectorWindow
+v = VectorWindow()
+a = QPainterPath(); a.addRect(0, 0, 100, 100)
+b = QPainterPath(); b.addEllipse(50, 50, 100, 100)
+pa, pb = v.add_path(a), v.add_path(b); pa.setSelected(True); pb.setSelected(True)
+v.boolean("unite"); v.add_text(QPointF(10, 200), "Future")
+v.write(t / "v.svg"); assert v.export_png(str(t / "v.png"), 1) and v.export_pdf(str(t / "v.pdf"))
+v2 = VectorWindow(str(t / "v.svg")); assert len(v2.objects()) == 2
+v.modified = v2.modified = False
+print("Future Vector build check passed")
+import subprocess
+from future_studio import timeline as TL
+from future_studio.cut import CutWindow, title_png
+subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=s=320x180:r=25:d=2", "-f", "lavfi",
+                "-i", "sine=d=2", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest",
+                str(t / "c.mp4")], check=True)
+c = CutWindow()
+clips = c.add_media_to_timeline([str(t / "c.mp4")])
+c.seek(1.0); c.split(); c.add_title(); c.set_clip(text="Future")
+c.write(t / "p.mycut")
+TL.export(TL.Project.load(t / "p.mycut"), str(t / "out.mp4"), title_png=title_png, scale=0.25)
+info = TL.probe(t / "out.mp4"); assert info.has_audio and abs(info.duration - c.prj.duration) < 0.2, info
+c.modified = False
+print("Future Cut build check passed")
+from reportlab.pdfgen import canvas
+from future_studio import pdfcore as PC
+from future_studio.pdf import PdfWindow
+cv = canvas.Canvas(str(t / "d.pdf"))
+for i in range(3):
+    cv.drawString(72, 760, f"Future page {i + 1}"); cv.showPage()
+cv.save()
+pw = PdfWindow(str(t / "d.pdf"))
+pw.add_mark(PC.Mark("text", 0, (72, 100, 200, 30), "Signed here"))
+pw.add_mark(PC.Mark("highlight", 1, (70, 70, 120, 16)))
+pw.thumbs.item(2).setSelected(True); pw.rotate(90)
+assert pw.write_to(t / "d2.pdf") and "Signed here" in PC.page_texts(t / "d2.pdf")[0]
+assert PC.info(t / "d2.pdf").sizes[2][0] > PC.info(t / "d2.pdf").sizes[2][1]
+PC.protect(t / "d2.pdf", t / "d3.pdf", "future1"); assert PC.needs_password(t / "d3.pdf")
+line = PC.text_at(t / "d.pdf", 1, 100, 85)
+PC.apply_marks(t / "d.pdf", [PC.Mark("redact", 0, PC.text_at(t / "d.pdf", 0, 100, 85)["rect"], "", "#000000"),
+                             PC.Mark("edit", 1, line["rect"], "Edited line", "#000000", line["size"], line["font"])], t / "d4.pdf")
+tx = PC.page_texts(t / "d4.pdf"); assert "Future page 1" not in tx[0] and "Edited line" in tx[1], tx
+from PIL import Image, ImageDraw
+im = Image.new("RGB", (1240, 1754), "white"); ImageDraw.Draw(im).text((100, 100), "Scanned page check", fill="black", font_size=60)
+im.save(t / "s.png"); PC.images_to_pdf([t / "s.png"], t / "s.pdf")
+assert PC.search(PC.ocr(t / "s.pdf", t / "s2.pdf", "eng"), "scanned page"), "OCR failed"
+pw.modified = False; pw.close()
+print("Future PDF build check passed")
+PY
+# Build-time check: Future Layout must lay out, save, reload and export a print PDF offscreen.
+HOME=$T QT_QPA_PLATFORM=offscreen /opt/future-apps/venv/bin/python - "$T" <<'PY'
+import sys
+from pathlib import Path
+from PySide6.QtCore import QRectF
+from PySide6.QtWidgets import QApplication
+app = QApplication([])
+from pypdf import PdfReader
+from future_studio import layoutdoc as L
+from future_studio.layout import LayoutWindow
+t = Path(sys.argv[1])
+for kind in ("flyer", "brochure", "magazine", "poster", "card"):
+    lay = L.template(kind); r = L.Renderer(lay)
+    assert not any(r.overset(s) for s in lay.stories), kind
+w = LayoutWindow(template="magazine")
+w.create("text", w.page_items[0], QRectF(30, 30, 150, 80))
+it = w.lay.pages[0].items[-1]
+w.lay.story_doc(it.story).setPlainText("Layout check " * 400)
+w.renderer.invalidate(); w.canvas.scene().clearSelection(); w.frame_items[it.id].setSelected(True)
+w.autoflow(); assert not w.renderer.overset(it.story) and len(w.lay.pages) > 2
+assert w.write(t / "m.mylayout")
+back = L.Layout.load(t / "m.mylayout"); assert len(back.pages) == len(w.lay.pages)
+L.Renderer(back).export_pdf(t / "m.pdf")
+rd = PdfReader(str(t / "m.pdf")); assert len(rd.pages) == len(back.pages)
+assert "Layout check" in " ".join(rd.pages[0].extract_text().split())
+assert abs(float(rd.pages[0].trimbox.width) - back.width) < 0.5
+w.modified = False; w.close()
+print("Future Layout build check passed")
+PY
+# Build-time check: Future Sound must decode, edit, mix, save, reload and export offscreen.
+HOME=$T QT_QPA_PLATFORM=offscreen /opt/future-apps/venv/bin/python - "$T" <<'PY'
+import sys
+from pathlib import Path
+from PySide6.QtWidgets import QApplication
+app = QApplication([])
+from future_studio import audiocore as A
+from future_studio.sound import SoundWindow
+t = Path(sys.argv[1])
+A.encode(A.tone(3, 440, 0.4), t / "tone.wav")
+w = SoundWindow()
+w.import_files([str(t / "tone.wav")], w.session.tracks[0], 0.5)
+assert abs(w.session.length() - 3.5) < 0.05
+w.sel, w.sel_tracks = (1.0, 2.0), {0}
+assert w.apply("EQ", lambda x, a, b: A.equalize(x, [0, 0, -6, 0, 0], 80, 0, a, b))
+assert w.apply("Noise", lambda x, a, b: A.reduce_noise(x, A.noise_profile(x[:4800]), 12, 1.5, a, b))
+w.cut(); assert abs(w.session.length() - 2.5) < 0.05
+assert w.write(t / "s.mysound")
+back = A.Session.load(t / "s.mysound"); assert abs(back.length() - 2.5) < 0.05
+assert w.export_to(str(t / "s.mp3"), True, 2, True) and len(A.decode(t / "s.mp3")) > A.RATE * 2
+w.modified = False; w.close()
+print("Future Sound build check passed")
+PY
+# Build-time check: Future Photo masks, adjustment layers, Select Subject (OpenCV) and healing must work.
+HOME=$T QT_QPA_PLATFORM=offscreen /opt/future-apps/venv/bin/python - "$T" <<'PY'
+import sys
+from pathlib import Path
+import numpy as np
+from PySide6.QtGui import QColor
+from PySide6.QtWidgets import QApplication
+app = QApplication([])
+from future_studio import filters as F, smart as SM
+from future_studio.doc import Photo, rect_path
+assert SM.HAVE_CV, "OpenCV missing"
+t = Path(sys.argv[1])
+h, w = 240, 320
+yy, xx = np.mgrid[:h, :w]
+a = np.zeros((h, w, 4), np.uint8); a[..., 3] = 255; a[..., :3] = 150
+disc = (yy - 120) ** 2 + (xx - 160) ** 2 < 80 ** 2
+a[disc, :3] = [210, 40, 40]
+m = SM.select_subject(a); assert (m & disc).sum() / (m | disc).sum() > 0.9
+a2 = a.copy(); a2[10:14, 10:40, :3] = 0
+f = SM.inpaint(a2, np.pad(np.ones((4, 30), bool), ((10, h - 14), (10, w - 40))))
+assert abs(int(f[12, 25, 0]) - 150) < 20
+p = Photo.from_image(F.from_array(a))
+top = p.add_layer("Blue"); top.image.fill(QColor("#0000ff"))
+p.selection = rect_path(p.rect().adjusted(0, 0, -160, 0)); p.add_mask("selection"); p.selection = None
+p.add_adjustment("Invert", {})
+p.save(t / "p.myphoto"); back = Photo.load(t / "p.myphoto")
+assert back.layers[1].mask is not None and back.layers[2].adjust["name"] == "Invert"
+assert back.composite().pixelColor(300, 230).name() == "#696969"
+print("Future Photo masks/adjustments/smart tools check passed")
+PY
+# Build-time check: Future Motion must animate, edit, save, reload and export video offscreen.
+HOME=$T QT_QPA_PLATFORM=offscreen /opt/future-apps/venv/bin/python - "$T" <<'PY'
+import sys
+from pathlib import Path
+from PySide6.QtWidgets import QApplication
+app = QApplication([])
+from future_studio import motiondoc as M
+from future_studio.motion import MotionWindow
+t = Path(sys.argv[1])
+w = MotionWindow(template="lower third")
+L = w.add_layer("star"); w.seek(0.0); w.preset("Pop in")
+assert L.value("scale", L.start) == 0 and L.value("scale", L.start + 1) == 100
+assert w.write(t / "m.mymotion") and len(M.Comp.load(t / "m.mymotion").layers) == 4
+w.comp.duration = 1.0
+assert w.export_to(str(t / "m.webm")) and (t / "m.webm").stat().st_size > 1000
+w.modified = False; w.close()
+print("Future Motion build check passed")
+PY
+# Build-time check: Future Design must render, link, make components, save, reload and export offscreen.
+HOME=$T QT_QPA_PLATFORM=offscreen /opt/future-apps/venv/bin/python - "$T" <<'PY'
+import sys
+from pathlib import Path
+from PySide6.QtWidgets import QApplication
+app = QApplication([])
+from future_studio import designdoc as D
+from future_studio.design import DesignWindow
+t = Path(sys.argv[1])
+w = DesignWindow(template="app")
+sign, home, det = w.doc.screens_only()
+assert w.doc.hotspots(sign)[0][1] == home.id
+w.select_elements(home, home.elements[2:4]); w.make_component()
+assert w.selected()[0].kind == "instance"
+pv = w.preview(); assert pv.player.go(home.id, "Instant") and pv.player.cur is not None; pv.close()
+assert w.write(t / "d.mydesign") and len(D.Design.load(t / "d.mydesign").screens) == len(w.doc.screens)
+assert len(w.export_to(str(t / "png"), w.doc.screens_only(), "png2")) == 3
+assert w.export_to(str(t / "d.pdf"), w.doc.screens_only(), "pdf")
+w.modified = False; w.close()
+print("Future Design build check passed")
+PY
+rm -rf "$T"

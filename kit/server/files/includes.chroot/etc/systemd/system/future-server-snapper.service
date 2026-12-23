@@ -1,0 +1,12 @@
+[Unit]
+Description=Future OS Server: turn on snapshots on first start (Btrfs only)
+ConditionPathExists=!/etc/snapper/configs/root
+ConditionKernelCommandLine=!boot=live
+After=local-fs.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/future-server-snapper
+
+[Install]
+WantedBy=multi-user.target

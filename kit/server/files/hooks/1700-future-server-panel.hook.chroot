@@ -1,0 +1,24 @@
+#!/bin/sh
+# Future OS Server: control panel on https://SERVER:9090, SSH, a firewall that lets only those two in,
+# and automatic security updates. Server edition only.
+set -e
+[ -f /usr/share/cockpit/future-os/manifest.json ] || { echo "1700: Future OS panel files missing" >&2; exit 1; }
+command -v ufw >/dev/null || { echo "1700: ufw missing" >&2; exit 1; }
+mkdir -p /etc/cockpit
+grep -q '^\[WebService\]' /etc/cockpit/cockpit.conf 2>/dev/null || cat >> /etc/cockpit/cockpit.conf <<'CONF'
+[WebService]
+LoginTitle=Future OS Server
+CONF
+# One panel address on the sign-in screen (ours), not Cockpit's second "Web console" line too.
+rm -f /etc/issue.d/cockpit.issue /etc/motd.d/cockpit
+# Automatic security updates.
+cat > /etc/apt/apt.conf.d/20auto-upgrades <<'APT'
+APT::Periodic::Update-Package-Lists "1";
+APT::Periodic::Unattended-Upgrade "1";
+APT
+# The firewall is set on first start (ufw can't load rules inside the build chroot).
+systemctl enable cockpit.socket ssh.service future-server-ssh-keys.service ufw.service future-server-firewall.service
+# Remote sign-in only on an installed server, never in the live session.
+grep -q 'boot=live' /etc/systemd/system/ssh.service.d/10-not-live.conf
+grep -q 'boot=live' /etc/systemd/system/cockpit.socket.d/10-not-live.conf
+echo "1700: Future OS Server control panel ready on port 9090"

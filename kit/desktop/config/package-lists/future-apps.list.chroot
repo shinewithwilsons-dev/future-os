@@ -1,0 +1,15 @@
+# Future OS own apps
+python3-venv
+python3-pip
+pkexec
+python3-gi
+gir1.2-atspi-2.0
+at-spi2-core
+libxcb-cursor0
+libxcb-icccm4
+libxcb-image0
+libxcb-keysyms1
+libxcb-render-util0
+libxcb-util1
+libxcb-xkb1
+libxkbcommon-x11-0

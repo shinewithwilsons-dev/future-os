@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Service
+MimeType=all/all;
+Actions=scanWithFutureShield
+X-KDE-Priority=TopLevel
+
+[Desktop Action scanWithFutureShield]
+Name=Scan with Future Shield
+Icon=future-shield
+Exec=future-shield --scan %F

@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Windows Apps Settings
+Comment=Wine settings: Windows version, drives, graphics and audio
+Exec=winecfg
+Icon=wine-winecfg
+Categories=System;Settings;
+Keywords=wine;windows;

@@ -1,0 +1,46 @@
+#!/bin/sh
+# Future OS 0.6.3: Goose (github.com/aaif-goose/goose, Apache-2.0) is Ultron's engine, behind the Orb.
+# The CLI is pinned to one release and checked against its published SHA-256 before it is installed.
+# How much Goose may do follows the Assistant setting and the PC's memory, through `future-ai goose-config`.
+set -e
+VER=1.64.0
+FILE=goose-x86_64-unknown-linux-gnu.tar.bz2
+SHA=60d18abe7a93a38b4986192e317e11346761c4d25a5bd6faf831a1fc3246f4ad
+apt-get install -y --no-install-recommends curl ca-certificates bzip2 python3-yaml
+W=$(mktemp -d)
+curl -fsSL --retry 5 -o "$W/$FILE" "https://github.com/aaif-goose/goose/releases/download/v$VER/$FILE"
+echo "$SHA  $W/$FILE" | sha256sum -c -
+tar xjf "$W/$FILE" -C "$W"
+B=$(find "$W" -type f -name goose -perm -u+x | head -1)
+[ -n "$B" ] || { echo "1510: no goose binary in $FILE" >&2; exit 1; }
+install -m 755 "$B" /usr/local/bin/goose
+rm -rf "$W"
+/usr/local/bin/goose --version | tee /tmp/goose-version
+grep -q "$VER" /tmp/goose-version
+
+# No usage reports to anyone: Goose's telemetry is opt-in already; this keeps it off for every user and program.
+grep -q '^GOOSE_TELEMETRY_OFF=' /etc/environment || echo 'GOOSE_TELEMETRY_OFF=1' >> /etc/environment
+mkdir -p /etc/environment.d
+printf 'GOOSE_TELEMETRY_OFF=1\nOLLAMA_HOST=http://127.0.0.1:11434\n' > /etc/environment.d/60-future-goose.conf
+
+# At every sign-in, write the user's Goose settings from the Assistant setting and the PC's memory.
+mkdir -p /etc/xdg/autostart
+cat > /etc/xdg/autostart/future-goose-config.desktop <<'DESK'
+[Desktop Entry]
+Type=Application
+Name=Future OS assistant settings
+Exec=/usr/local/bin/future-ai goose-config
+NoDisplay=true
+X-KDE-autostart-phase=1
+DESK
+
+# Build check: the settings file for a new user is written and is valid YAML, with Pilot and the local AI.
+test -x /usr/local/bin/future-ai
+T=$(mktemp -d)
+HOME=$T XDG_CONFIG_HOME=$T/.config /usr/local/bin/future-ai goose-config
+python3 -c 'import sys, yaml; d = yaml.safe_load(open(sys.argv[1])); assert d["GOOSE_PROVIDER"] == "ollama", d; print("1510: goose config", d["GOOSE_MODEL"], d["GOOSE_MODE"])' "$T/.config/goose/config.yaml"
+head -1 "$T/.config/goose/config.yaml" | grep -q 'Managed by Future OS'
+rm -rf "$T"
+# Open Ultron is gone.
+test ! -e /opt/open-ultron && test ! -e /usr/local/bin/ultron && test ! -e /usr/share/applications/open-ultron.desktop
+echo "1510: Goose $VER is Ultron's engine; settings follow the Assistant setting"

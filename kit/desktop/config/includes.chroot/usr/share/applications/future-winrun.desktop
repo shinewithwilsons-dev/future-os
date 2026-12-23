@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Run Windows Program
+Comment=Scan with Future Shield, then run with Wine
+Exec=future-winrun %f
+Icon=wine
+MimeType=application/x-ms-dos-executable;application/x-msdownload;application/x-msi;application/x-ms-shortcut;application/vnd.microsoft.portable-executable;
+NoDisplay=true
+Categories=System;

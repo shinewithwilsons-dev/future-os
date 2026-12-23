@@ -1,0 +1,34 @@
+#!/bin/sh
+# Future OS Server: virus protection with real-time scanning, a daily scan into the vault, and AppArmor.
+set -e
+U=/usr/lib/systemd/system/clamav-clamonacc.service
+[ -f "$U" ] || U=/lib/systemd/system/clamav-clamonacc.service
+[ -f "$U" ] || { echo "1690: clamav-clamonacc.service missing" >&2; exit 1; }
+echo "1690: on-access unit $(grep '^ExecStart' "$U")"
+# Current virus definitions in the image, so protection works on first start even offline.
+freshclam --stdout --foreground || echo "1690: freshclam failed; definitions will download on first start"
+chown -R clamav:clamav /var/lib/clamav || true
+# Real-time scanning of the places a server receives files.
+C=/etc/clamav/clamd.conf
+[ -f "$C" ] || { echo "1690: $C missing" >&2; exit 1; }
+for d in /home /srv /var/www /tmp; do
+  grep -q "^OnAccessIncludePath $d\$" "$C" || echo "OnAccessIncludePath $d" >> "$C"
+done
+grep -q '^OnAccessExcludeUname clamav$' "$C" || echo 'OnAccessExcludeUname clamav' >> "$C"
+grep -q '^OnAccessPrevention' "$C" || echo 'OnAccessPrevention yes' >> "$C"
+# The scans run as root: let them open infected files so they can move them to the vault
+# (without this, real-time blocking stopped the scanner itself). Ordinary users stay blocked.
+grep -q '^OnAccessExcludeRootUID' "$C" || echo 'OnAccessExcludeRootUID yes' >> "$C"
+# ClamAV won't watch /tmp while its scanner keeps temporary files there: move those to its own folder.
+mkdir -p /var/lib/clamav/tmp && chown clamav:clamav /var/lib/clamav/tmp && chmod 750 /var/lib/clamav/tmp
+if grep -q '^TemporaryDirectory' "$C"; then sed -i 's|^TemporaryDirectory.*|TemporaryDirectory /var/lib/clamav/tmp|' "$C"; else echo 'TemporaryDirectory /var/lib/clamav/tmp' >> "$C"; fi
+# Debian starts a second, one-shot updater beside the updater service; both at once failed on the log lock.
+systemctl disable clamav-freshclam-once.timer 2>/dev/null || true
+mkdir -p /var/lib/future-shield/vault && chmod 700 /var/lib/future-shield/vault
+chmod 755 /usr/libexec/future-server-scan /usr/libexec/future-server-snapper /usr/libexec/future-server-apt-sources
+sh -n /usr/libexec/future-server-scan && sh -n /usr/libexec/future-server-snapper
+systemctl enable apparmor.service clamav-freshclam.service clamav-daemon.service clamav-clamonacc.service \
+  future-clamav-start.path future-shield-scan-system.timer future-server-snapper.service \
+  future-server-apt-sources.service
+grep -q "^OnAccessExcludeRootUID yes" "$C" && grep -q "^TemporaryDirectory /var/lib/clamav/tmp" "$C"
+echo "1690: virus protection, real-time scanning and the daily scan are on"

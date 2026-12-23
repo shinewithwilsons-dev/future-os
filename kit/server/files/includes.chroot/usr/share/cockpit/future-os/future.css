@@ -1,0 +1,31 @@
+:root { --accent: #f26b3a; --ink: #16191d; --muted: #5d6673; --line: #e2e5ea; --bg: #f6f7f9; --card: #fff; --ok: #2e7d32; --bad: #c62828; --warn: #b26a00; }
+@media (prefers-color-scheme: dark) {
+  :root { --ink: #eef1f5; --muted: #a3acb9; --line: #323944; --bg: #14171c; --card: #1c2027; --ok: #66bb6a; --bad: #ef5350; --warn: #ffb547; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; padding: 24px; background: var(--bg); color: var(--ink); font: 14px/1.45 Inter, "Noto Sans", "Red Hat Text", sans-serif; }
+header { display: flex; align-items: center; gap: 14px; margin-bottom: 20px; }
+header .sun { width: 56px; height: 36px; }
+h1 { font-size: 22px; margin: 0; }
+h2 { font-size: 16px; margin: 0 0 12px; }
+.muted { color: var(--muted); margin: 0; }
+.pill { margin-left: auto; padding: 5px 12px; border-radius: 999px; font-weight: 600; background: var(--line); }
+.pill.ok { background: color-mix(in srgb, var(--ok) 18%, transparent); color: var(--ok); }
+.pill.bad { background: color-mix(in srgb, var(--bad) 18%, transparent); color: var(--bad); }
+main { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 16px; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 18px; }
+.card.wide { grid-column: 1 / -1; }
+dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 18px; margin: 0 0 14px; }
+dt { color: var(--muted); }
+dd { margin: 0; font-weight: 600; }
+.ok { color: var(--ok); } .bad { color: var(--bad); } .warn { color: var(--warn); }
+.actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+button { font: inherit; padding: 7px 16px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--ink); cursor: pointer; }
+button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+button:disabled { opacity: .55; cursor: progress; }
+table { width: 100%; border-collapse: collapse; margin-bottom: 12px; }
+th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+th { color: var(--muted); font-weight: 600; }
+pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px; max-height: 260px; overflow: auto; white-space: pre-wrap; margin: 12px 0 0; }
+code { font-family: "JetBrains Mono", monospace; }

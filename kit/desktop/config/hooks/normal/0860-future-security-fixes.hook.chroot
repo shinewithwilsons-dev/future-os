@@ -1,0 +1,77 @@
+#!/bin/sh
+# Future OS 0.4: antivirus and real-time protection start reliably (both failed in the 0.3 boot test),
+# and the browser/desktop stop asking new users to set up a KDE Wallet.
+set -e
+
+# 1. Ship current virus definitions so protection works on first boot, even offline.
+#    (Without them clamav-daemon skips its start at boot and never retries.)
+freshclam --stdout --foreground || echo "future-os: freshclam failed; definitions will download on first boot"
+chown -R clamav:clamav /var/lib/clamav || true
+
+# 2. If definitions arrive later (first boot without them), start the scanner as soon as they exist.
+cat > /etc/systemd/system/future-clamav-start.path <<'UNIT'
+[Unit]
+Description=Start ClamAV once virus definitions exist (Future Shield)
+
+[Path]
+PathExistsGlob=/var/lib/clamav/daily.c[vl]d
+Unit=future-clamav-start.service
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+cat > /etc/systemd/system/future-clamav-start.service <<'UNIT'
+[Unit]
+Description=Start the ClamAV scanner and real-time protection (Future Shield)
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/systemctl --no-block start clamav-daemon.service clamonacc.service
+UNIT
+systemctl enable future-clamav-start.path
+
+# 3. Real-time protection: wait for the scanner instead of failing, and keep retrying.
+cat > /etc/systemd/system/clamonacc.service <<'UNIT'
+[Unit]
+Description=ClamAV on-access scanner (Future Shield)
+After=clamav-daemon.service
+Wants=clamav-daemon.service
+StartLimitIntervalSec=0
+
+[Service]
+ExecStartPre=/bin/sh -c 'i=0; while [ ! -S /run/clamav/clamd.ctl ]; do i=$((i+1)); [ $i -gt 300 ] && exit 1; sleep 2; done'
+ExecStart=/usr/sbin/clamonacc -F --fdpass --log=/var/log/clamav/clamonacc.log
+Restart=on-failure
+RestartSec=15
+TimeoutStartSec=infinity
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+systemctl enable clamonacc.service
+# Debian's own clamav-clamonacc.service is a duplicate that fails (it moves files to a missing
+# /root/quarantine). Future Shield's Vault handles threats instead.
+systemctl mask clamav-clamonacc.service || true
+# Let Future Shield's root helper read a blocked file so it can move it into the Vault.
+grep -q '^OnAccessExcludeRootUID' /etc/clamav/clamd.conf || echo 'OnAccessExcludeRootUID yes' >> /etc/clamav/clamd.conf
+
+# 4. No KDE Wallet setup prompts (Chromium and the desktop portal both asked on first use).
+mkdir -p /etc/xdg
+printf '[Wallet]\nEnabled=false\nFirst Use=false\n' > /etc/xdg/kwalletrc
+
+# 5. Future OS bookmarks instead of Debian's.
+cat > /usr/share/chromium/initial_bookmarks.html <<'HTML'
+<!DOCTYPE NETSCAPE-Bookmark-file-1>
+<META HTTP-EQUIV="Content-Type" CONTENT="text/html; charset=UTF-8">
+<TITLE>Bookmarks</TITLE>
+<H1>Bookmarks</H1>
+<DL><p>
+    <DT><H3 PERSONAL_TOOLBAR_FOLDER="true">Bookmarks bar</H3>
+    <DL><p>
+        <DT><A HREF="https://duckduckgo.com/">DuckDuckGo</A>
+        <DT><A HREF="https://www.wikipedia.org/">Wikipedia</A>
+        <DT><A HREF="https://chromewebstore.google.com/">Extensions</A>
+    </DL><p>
+</DL><p>
+HTML

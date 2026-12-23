@@ -1,0 +1,15 @@
+#!/bin/sh
+# Build-time only (removed by hook 0050): serve SHA-512-verified firmware blobs from /root/fw-cache
+# to the firmware-b43*-installer postinst scripts, else call the real wget with retries.
+for a in "$@"; do
+  case "$a" in http://*|https://*)
+    f=/root/fw-cache/$(basename "$a")
+    if [ -f "$f" ]; then echo "future-os: using cached $(basename "$a")"; cp "$f" ./; exit 0; fi ;;
+  esac
+done
+n=0
+while :; do
+  /usr/bin/wget "$@" && exit 0
+  n=$((n+1)); [ $n -ge 5 ] && exit 1
+  echo "future-os: wget failed, retry $n/4 in 15s" >&2; sleep 15
+done

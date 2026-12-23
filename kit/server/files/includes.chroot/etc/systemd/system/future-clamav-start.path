@@ -1,0 +1,9 @@
+[Unit]
+Description=Start virus protection once virus definitions exist (Future Shield)
+
+[Path]
+PathExistsGlob=/var/lib/clamav/daily.c[vl]d
+Unit=future-clamav-start.service
+
+[Install]
+WantedBy=multi-user.target

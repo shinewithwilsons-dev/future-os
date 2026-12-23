@@ -1,0 +1,16 @@
+#!/bin/sh
+# Future OS Server naming. The console sign-in screen shows the control panel address.
+set -e
+echo "futureos-server" > /etc/hostname
+cat > /etc/issue <<'ISSUE'
+Future OS Server 0.6.3 \n \l
+
+Control panel: https://\4:9090  (sign in with your user name and password)
+
+ISSUE
+mkdir -p /etc/default/grub.d
+echo 'GRUB_DISTRIBUTOR="Future OS Server"' > /etc/default/grub.d/90-future-os-server.cfg
+# No local mail server; the library cache is up to date (both slowed every start in the 0.4 boot test).
+systemctl disable exim4.service 2>/dev/null || true
+touch /etc/.updated /var/.updated
+echo "0200: Future OS Server naming"

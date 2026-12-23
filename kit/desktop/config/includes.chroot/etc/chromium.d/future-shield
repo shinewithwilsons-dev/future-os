@@ -1,0 +1,19 @@
+# Future Shield for Future Browser: ad, tracker, miner and dangerous-site blocking, built into every profile.
+# Chromium writes a compiled index of the blocking rules inside an unpacked extension's own folder and
+# cannot write to /usr/share, so each user runs a copy of the extension, refreshed when the system copy
+# changes. If the copy cannot be made, the system copy is used as before.
+fs_src=/usr/share/future-os/browser-shield
+fs_dst="${XDG_DATA_HOME:-$HOME/.local/share}/future-os/browser-shield"
+case "$fs_dst" in
+  /*/future-os/browser-shield) ;;
+  *) fs_dst="" ;;
+esac
+case "$fs_dst" in *" "*) fs_dst="" ;; esac
+if [ -n "$fs_dst" ] && ! diff -rq -x _metadata "$fs_src" "$fs_dst" >/dev/null 2>&1; then
+  rm -rf "$fs_dst" && mkdir -p "$fs_dst" && cp -r "$fs_src/." "$fs_dst/" && rm -rf "$fs_dst/_metadata"
+fi
+if [ -z "$fs_dst" ] || [ ! -f "$fs_dst/manifest.json" ]; then
+  fs_dst="$fs_src"
+fi
+export CHROMIUM_FLAGS="$CHROMIUM_FLAGS --load-extension=$fs_dst --disable-features=DisableLoadExtensionCommandLineSwitch"
+unset fs_src fs_dst

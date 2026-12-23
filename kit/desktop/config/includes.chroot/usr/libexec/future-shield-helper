@@ -1,0 +1,3 @@
+#!/bin/sh
+# Future Shield root helper (started by pkexec). -I: ignore PYTHON* variables and the current folder.
+exec /opt/future-apps/venv/bin/python3 -I -m future_shield.helper "$@"

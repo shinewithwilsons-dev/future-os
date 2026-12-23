@@ -1,0 +1,3 @@
+# Future Browser defaults: Wayland-native, hardware video decoding, Chrome Web Store enabled.
+export CHROMIUM_FLAGS="$CHROMIUM_FLAGS --ozone-platform-hint=auto --enable-features=VaapiVideoDecoder,WebUIDarkMode --force-dark-mode"
+export CHROMIUM_FLAGS="$CHROMIUM_FLAGS --force-renderer-accessibility --password-store=basic"

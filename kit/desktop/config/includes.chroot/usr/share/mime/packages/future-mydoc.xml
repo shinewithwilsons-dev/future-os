@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="application/x-future-mydoc">
+    <comment>Future Write document</comment>
+    <sub-class-of type="application/zip"/>
+    <glob pattern="*.mydoc"/>
+    <magic priority="60"><match type="string" offset="30" value="mimetypeapplication/x-future-mydoc"/></magic>
+    <icon name="x-office-document"/>
+  </mime-type>
+  <mime-type type="application/x-future-mysheet">
+    <comment>Future Sheets workbook</comment>
+    <sub-class-of type="application/zip"/>
+    <glob pattern="*.mysheet"/>
+    <magic priority="60"><match type="string" offset="30" value="mimetypeapplication/x-future-mysheet"/></magic>
+    <icon name="x-office-spreadsheet"/>
+  </mime-type>
+  <mime-type type="application/x-future-myslides">
+    <comment>Future Slides presentation</comment>
+    <sub-class-of type="application/zip"/>
+    <glob pattern="*.myslides"/>
+    <magic priority="60"><match type="string" offset="30" value="mimetypeapplication/x-future-myslides"/></magic>
+    <icon name="x-office-presentation"/>
+  </mime-type>
+  <mime-type type="application/x-future-mydraw">
+    <comment>Future Draw drawing</comment>
+    <sub-class-of type="application/zip"/>
+    <glob pattern="*.mydraw"/>
+    <magic priority="60"><match type="string" offset="30" value="mimetypeapplication/x-future-mydraw"/></magic>
+    <icon name="x-office-drawing"/>
+  </mime-type>
+  <mime-type type="application/x-future-mynotes">
+    <comment>Future Notes notebook</comment>
+    <sub-class-of type="application/zip"/>
+    <glob pattern="*.mynotes"/>
+    <magic priority="60"><match type="string" offset="30" value="mimetypeapplication/x-future-mynotes"/></magic>
+    <icon name="accessories-text-editor"/>
+  </mime-type>
+</mime-info>

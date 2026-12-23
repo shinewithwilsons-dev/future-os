@@ -1,0 +1,23 @@
+#!/bin/sh
+# Future OS 0.6.2: the installer adds a boot fallback right after it installs GRUB
+# (0.6.1 test: after the PC lost its boot entry, it stopped at a "grub>" prompt).
+set -e
+C=/etc/calamares/settings.conf
+chmod 755 /usr/libexec/future-efi-fallback
+sh -n /usr/libexec/future-efi-fallback
+test -f /etc/calamares/modules/shellprocess-efi-fallback.conf
+grep -q '^instances:' $C && { echo "1310: settings.conf already has instances, refusing to guess"; exit 1; }
+# the step goes after "bootloader" in the install phase
+grep -q '^  - bootloader$' $C
+sed -i 's/^  - bootloader$/  - bootloader\n  - shellprocess@efi-fallback/' $C
+cat >> $C <<'CONF'
+
+# Future OS: named shellprocess step used in the sequence above
+instances:
+- id: efi-fallback
+  module: shellprocess
+  config: shellprocess-efi-fallback.conf
+CONF
+grep -q '^  - shellprocess@efi-fallback$' $C
+python3 -c "import yaml,sys; d=yaml.safe_load(open('$C')); print('1310: instances', d['instances'])" 2>/dev/null || true
+echo "1310: installer adds the EFI boot fallback"

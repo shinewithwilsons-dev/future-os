@@ -1,0 +1,116 @@
+#!/usr/bin/python3 -I
+"""Future Shield's helper for the browser extension (Chromium native messaging).
+
+Two requests only:
+  {"type": "scan", "path": FILE}   -> checks a finished download with ClamAV, quarantines it if infected
+  {"type": "stats", ...}           -> saves the browser's blocking totals for the Future Shield app
+Runs as the user, reads one message, answers, exits. Never runs anything it is sent.
+"""
+import json
+import os
+import shutil
+import struct
+import subprocess
+import sys
+from pathlib import Path
+
+HOME = Path.home()
+DATA = Path(os.environ.get("XDG_DATA_HOME") or HOME / ".local/share") / "future-shield"
+HELPER = "/usr/libexec/future-shield-helper"     # Future Shield's root helper (polkit: org.futureos.shield.manage)
+
+
+def read_msg(stream=sys.stdin.buffer):
+    raw = stream.read(4)
+    if len(raw) < 4:
+        return None
+    n = struct.unpack("<I", raw)[0]
+    if n > 1_000_000:
+        return None
+    return json.loads(stream.read(n).decode("utf-8"))
+
+
+def write_msg(obj, stream=sys.stdout.buffer):
+    data = json.dumps(obj).encode("utf-8")
+    stream.write(struct.pack("<I", len(data)) + data)
+    stream.flush()
+
+
+def _inside_home(p: Path) -> bool:
+    try:
+        p.resolve().relative_to(HOME.resolve())
+        return True
+    except ValueError:
+        return False
+
+
+def scan(path: str, run=subprocess.run) -> dict:
+    p = Path(path)
+    if not p.is_absolute() or not _inside_home(p) or not p.is_file():
+        return {"ok": False, "error": "only finished downloads in your home folder are checked"}
+    tool = shutil.which("clamdscan") and ["clamdscan", "--fdpass", "--no-summary"] or ["clamscan", "--no-summary"]
+    try:
+        r = run(tool + ["--", str(p)], capture_output=True, text=True, timeout=600)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return {"ok": False, "error": str(exc)}
+    if r.returncode == 0:
+        return {"ok": True, "result": "clean"}
+    if r.returncode == 1:
+        threat = ""
+        for line in r.stdout.splitlines():
+            if line.endswith(" FOUND"):
+                threat = line.rsplit(": ", 1)[-1][:-len(" FOUND")]
+        moved = quarantine(p, threat or "malware", run)
+        return {"ok": True, "result": "infected", "threat": threat or "malware", "vault": moved}
+    return {"ok": False, "error": (r.stderr or r.stdout).strip()[:300]}
+
+
+def quarantine(p: Path, threat: str, run=subprocess.run) -> bool:
+    """Hand the file to Future Shield's vault (one password box, remembered for a while); if that is
+    cancelled or not possible, make the file unrunnable where it is."""
+    if os.access(HELPER, os.X_OK) and shutil.which("pkexec"):
+        try:
+            cmd = ["pkexec", HELPER, "vault-add", "--threat", threat, str(p)]
+            if run(cmd, capture_output=True, timeout=300).returncode == 0 and not p.exists():
+                return True
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+    try:
+        blocked = p.with_name(p.name + ".blocked-by-future-shield")
+        p.rename(blocked)
+        blocked.chmod(0)
+    except OSError:
+        pass
+    return False
+
+
+def save_stats(msg: dict) -> dict:
+    keep = {k: msg.get(k) for k in ("updated", "blocked", "today", "top_companies", "sites_allowed",
+                                     "categories_off", "downloads")}
+    DATA.mkdir(parents=True, exist_ok=True)
+    tmp = DATA / "browser.json.tmp"
+    tmp.write_text(json.dumps(keep, indent=1))
+    tmp.replace(DATA / "browser.json")
+    return {"ok": True}
+
+
+def handle(msg) -> dict:
+    if not isinstance(msg, dict):
+        return {"ok": False, "error": "bad message"}
+    if msg.get("type") == "scan":
+        return scan(str(msg.get("path", "")))
+    if msg.get("type") == "stats":
+        return save_stats(msg)
+    return {"ok": False, "error": "unknown request"}
+
+
+def main() -> int:
+    try:
+        msg = read_msg()
+    except (ValueError, UnicodeDecodeError):
+        msg = None
+    write_msg(handle(msg) if msg is not None else {"ok": False, "error": "bad message"})
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

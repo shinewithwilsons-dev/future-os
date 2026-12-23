@@ -1,0 +1,17 @@
+#!/bin/sh
+# Future OS default user picture (instead of the Debian logo): new users get it from /etc/skel/.face(.icon),
+# the login and logout screens fall back to SDDM's default face, and it is offered in the picture chooser.
+set -e
+PIC=/usr/share/plasma/avatars/future-sunrise.png
+[ -f "$PIC" ] || exit 0
+mkdir -p /usr/share/sddm/faces
+for f in /usr/share/sddm/faces/.face.icon /usr/share/sddm/faces/root.face.icon; do
+    rm -f "$f"
+    cp "$PIC" "$f"
+done
+chmod 644 /etc/skel/.face /etc/skel/.face.icon
+# users that already exist in the image (none normally; the live user is made at boot from /etc/skel)
+for h in /home/*; do
+    [ -d "$h" ] && [ ! -e "$h/.face.icon" ] && cp "$PIC" "$h/.face.icon" || true
+done
+echo "Future OS default user picture set"

@@ -1,0 +1,14 @@
+#!/bin/sh
+# Future OS 0.6.3: two virus-protection fixes found in the Server edition test.
+set -e
+C=/etc/clamav/clamd.conf
+[ -f "$C" ] || { echo "1695: $C missing" >&2; exit 1; }
+# 1. Scans run as root must be able to open infected files to move them to the vault
+#    (real-time blocking stopped the scanner itself). Ordinary users stay blocked.
+grep -q '^OnAccessExcludeRootUID' "$C" || echo 'OnAccessExcludeRootUID yes' >> "$C"
+# 2. Debian starts a one-shot updater beside the updater service; both at once fail on the log lock.
+systemctl disable clamav-freshclam-once.timer 2>/dev/null || true
+# Only one real-time scanner: Future OS has its own clamonacc.service, so Debian's copy stays off.
+if [ -f /etc/systemd/system/clamonacc.service ]; then systemctl disable clamav-clamonacc.service 2>/dev/null || true; fi
+grep -q '^OnAccessExcludeRootUID yes' "$C"
+echo "1695: real-time scanning lets the scanner work; one updater ($(systemctl is-enabled clamav-freshclam.service 2>/dev/null)), one real-time scanner"

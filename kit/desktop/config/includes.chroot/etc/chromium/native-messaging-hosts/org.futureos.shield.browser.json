@@ -1,0 +1,7 @@
+{
+  "name": "org.futureos.shield.browser",
+  "description": "Future Shield helper for Future Browser",
+  "path": "/usr/libexec/future-shield-browser-host",
+  "type": "stdio",
+  "allowed_origins": ["chrome-extension://fgkdhdkpfnapenhkbjfbgmnmjheoplfo/"]
+}

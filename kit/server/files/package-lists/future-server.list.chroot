@@ -1,0 +1,14 @@
+# Future OS Server: web control panel, remote login and protection (no desktop)
+openssh-server
+cockpit
+cockpit-storaged
+cockpit-networkmanager
+cockpit-packagekit
+snapper
+btrfs-progs
+clamav-daemon
+clamdscan
+clamav-freshclam
+ufw
+unattended-upgrades
+apt-listchanges

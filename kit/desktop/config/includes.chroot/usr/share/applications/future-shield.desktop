@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Future Shield
+Comment=See and fix your PC's security status
+Exec=future-shield
+Icon=security-high
+Categories=System;Security;Settings;

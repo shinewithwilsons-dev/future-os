@@ -1,0 +1,24 @@
+#!/bin/sh
+# Give every person on this PC the Future OS sunrise picture on the login screen,
+# unless they already chose one. The login screen cannot read ~/.face.icon because
+# home folders are private (0700), so the picture goes to AccountsService.
+set -u
+PIC=/usr/share/plasma/avatars/future-sunrise.png
+[ -r "$PIC" ] || exit 0
+mkdir -p /var/lib/AccountsService/icons /var/lib/AccountsService/users
+getent passwd | while IFS=: read -r name _ uid _ _ home shell; do
+    [ "$uid" -ge 1000 ] && [ "$uid" -lt 60000 ] || continue
+    case "$shell" in */nologin|*/false) continue ;; esac
+    icon=/var/lib/AccountsService/icons/$name
+    conf=/var/lib/AccountsService/users/$name
+    [ -e "$icon" ] && continue
+    grep -q '^Icon=' "$conf" 2>/dev/null && continue
+    cp "$PIC" "$icon" && chmod 644 "$icon"
+    if [ -f "$conf" ]; then
+        grep -q '^\[User\]' "$conf" || printf '[User]\n' >> "$conf"
+        sed -i "/^\[User\]/a Icon=$icon" "$conf"
+    else
+        printf '[User]\nIcon=%s\n' "$icon" > "$conf"
+    fi
+done
+exit 0

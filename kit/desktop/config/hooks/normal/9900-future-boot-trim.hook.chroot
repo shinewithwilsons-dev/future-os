@@ -1,0 +1,18 @@
+#!/bin/sh
+# Future OS 0.5: faster start-up (measured in the 0.4 boot test).
+set -e
+# ldconfig.service rebuilt the library cache on every boot (35.9 s): mark /etc and /var as up to date.
+touch /etc/.updated /var/.updated
+# No local mail server is needed on a desktop (exim4: 2.2 s).
+systemctl disable exim4.service 2>/dev/null || true
+# Screen control (Future Pilot) needs the accessibility bus switched on for every app.
+cat > /etc/xdg/autostart/future-accessibility.desktop <<'DESK'
+[Desktop Entry]
+Type=Application
+Name=Future OS accessibility bus
+Exec=busctl --user set-property org.a11y.Bus /org/a11y/bus org.a11y.Status IsEnabled b true
+X-KDE-autostart-phase=0
+NoDisplay=true
+DESK
+grep -q '^QT_LINUX_ACCESSIBILITY_ALWAYS_ON=' /etc/environment || echo 'QT_LINUX_ACCESSIBILITY_ALWAYS_ON=1' >> /etc/environment
+echo "future-os: boot trimmed (ldconfig, exim4), accessibility on"

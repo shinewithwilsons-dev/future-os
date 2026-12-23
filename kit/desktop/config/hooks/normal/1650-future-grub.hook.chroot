@@ -1,0 +1,18 @@
+#!/bin/sh
+# Installed system's boot menu: Future OS picture and name instead of Debian's (the live ISO menu is branded separately).
+set -e
+PIC=/usr/share/images/future-os/grub.png
+[ -f "$PIC" ] || exit 0
+mkdir -p /etc/default/grub.d
+cat > /etc/default/grub.d/90-future-os.cfg <<CFG
+GRUB_DISTRIBUTOR="Future OS"
+GRUB_BACKGROUND="$PIC"
+GRUB_COLOR_NORMAL="light-gray/black"
+GRUB_COLOR_HIGHLIGHT="white/black"
+CFG
+# desktop-base's theme script picks its picture from this alternative, so point that at ours too
+if [ -e /usr/share/images/desktop-base/desktop-grub.png ] || update-alternatives --list desktop-grub >/dev/null 2>&1; then
+  update-alternatives --install /usr/share/images/desktop-base/desktop-grub.png desktop-grub "$PIC" 100
+  update-alternatives --set desktop-grub "$PIC"
+fi
+echo "1650: boot menu uses $PIC"

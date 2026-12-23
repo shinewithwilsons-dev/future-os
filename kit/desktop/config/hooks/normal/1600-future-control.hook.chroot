@@ -1,0 +1,62 @@
+#!/bin/sh
+# Future Control Centre: everyday settings, snapshots (snapper) and backup (rsync).
+# The root helper is the only part that runs as root, through pkexec (polkit action org.futureos.control.helper).
+set -e
+# 0.6.2: the Assistant card on Overview imports future_orb.aiconfig, so the Orb package goes in this venv too
+/opt/future-apps/venv/bin/pip install --no-cache-dir /opt/future-orb /opt/future-control
+/opt/future-apps/venv/bin/python -c "from future_orb import aiconfig"
+ln -sf /opt/future-apps/venv/bin/future-control /usr/local/bin/future-control
+# The helper runs with the system Python (not the user-writable venv) and is owned by root
+install -m 0755 -o root -g root /dev/null /usr/libexec/future-control-helper
+{ echo '#!/usr/bin/python3 -I'; sed '1{/^#!/d}' /opt/future-control/future_control/helper.py; } > /usr/libexec/future-control-helper
+chmod 0755 /usr/libexec/future-control-helper
+cat > /usr/share/applications/future-control.desktop <<DESK
+[Desktop Entry]
+Type=Application
+Name=Control Centre
+GenericName=Settings
+Comment=Look, Wi-Fi, display and sound, updates, snapshots, backup, privacy and security
+Exec=future-control
+Icon=preferences-system
+Categories=Settings;System;
+Keywords=control centre;control center;control panel;settings;system;apps;programs;uninstall;hardware;drivers;devices;gpu;tablet;assistant;backup;restore;snapshot;rollback;updates;wifi;volume;firewall;privacy;
+X-KDE-Keywords=control centre;control center;control panel;settings;system;apps;programs;uninstall;hardware;drivers;devices;gpu;tablet;assistant;backup;restore;snapshot;rollback;updates;wifi;volume;firewall;privacy;
+DESK
+cat > /usr/share/applications/future-backup.desktop <<DESK
+[Desktop Entry]
+Type=Application
+Name=Backup
+Comment=Copy your files to a USB drive and get them back
+Exec=future-control --page=backup
+Icon=drive-removable-media
+Categories=Settings;System;Utility;
+Keywords=backup;restore;usb;copy;
+DESK
+# Build-time check: every page must open, the helper must refuse anything off its list, and a backup must
+# copy, link unchanged files and restore without overwriting.
+T=$(mktemp -d)
+HOME=$T XDG_CONFIG_HOME=$T QT_QPA_PLATFORM=offscreen /opt/future-apps/venv/bin/python - "$T" <<'PY'
+import subprocess, sys, time
+from pathlib import Path
+from PySide6.QtWidgets import QApplication
+app = QApplication([])
+from future_control import app as A, backup as B, system as S
+class R(S.Runner):
+    def run(self, cmd, input=None, timeout=60):
+        self.log.append(cmd); return 127, ""
+w = A.ControlCentre(R())
+for i in range(len(A.PAGES)):
+    w.nav.setCurrentRow(i); app.processEvents()
+w.close()
+t = Path(sys.argv[1]); h = t / "h"; (h / "Docs").mkdir(parents=True); (h / "Docs" / "a.txt").write_text("1")
+s = B.Settings(target=str(t / "usb"), include=[str(h)]); (t / "usb").mkdir()
+b1 = B.run_backup(s, now=time.time() - 86400); b2 = B.run_backup(s)
+rel = str(h).lstrip("/") + "/Docs/a.txt"
+assert (b1.path / rel).stat().st_ino == (b2.path / rel).stat().st_ino
+(h / "Docs" / "a.txt").write_text("2")
+assert B.restore(b1, [b1.path / rel])[0].name == "a (restored).txt"
+r = subprocess.run(["/usr/libexec/future-control-helper", "rm", "-rf", "/"], capture_output=True)
+assert r.returncode == 2, r
+print("Future Control Centre build check passed")
+PY
+rm -rf "$T"

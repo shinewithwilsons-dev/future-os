@@ -1,0 +1,31 @@
+#!/bin/sh
+# Give Wine's settings and uninstaller menu entries a Future OS icon (they ship with none that the theme has).
+set -e
+for f in /usr/share/applications/*.desktop /usr/local/share/applications/*.desktop; do
+  [ -f "$f" ] || continue
+  if grep -Eq '^Exec=.*winecfg' "$f"; then icon=future-wine-settings
+  elif grep -Eq '^Exec=.*(uninstaller|wine-uninstaller)' "$f" && grep -qi wine "$f"; then icon=future-wine-uninstall
+  else continue; fi
+  if grep -q '^Icon=' "$f"; then sed -i "s/^Icon=.*/Icon=$icon/" "$f"; else sed -i "0,/^\[Desktop Entry\]/s//[Desktop Entry]\nIcon=$icon/" "$f"; fi
+  echo "1640: $f -> $icon"
+done
+# entries created later in each user's menu by Wine itself (~/.local/share/applications/wine/) get the same icons
+mkdir -p /etc/xdg/autostart
+cat > /usr/local/bin/future-wine-icons <<'SH'
+#!/bin/sh
+d="$HOME/.local/share/applications"
+[ -d "$d" ] || exit 0
+grep -rlE '^Exec=.*winecfg' "$d" 2>/dev/null | while read -r f; do sed -i 's/^Icon=.*/Icon=future-wine-settings/' "$f"; done
+grep -rlE '^Exec=.*uninstaller' "$d" 2>/dev/null | while read -r f; do sed -i 's/^Icon=.*/Icon=future-wine-uninstall/' "$f"; done
+exit 0
+SH
+chmod 755 /usr/local/bin/future-wine-icons
+cat > /etc/xdg/autostart/future-wine-icons.desktop <<'D'
+[Desktop Entry]
+Type=Application
+Name=Future OS Wine menu icons
+Exec=/usr/local/bin/future-wine-icons
+NoDisplay=true
+X-KDE-autostart-phase=2
+D
+gtk-update-icon-cache -f -t /usr/share/icons/hicolor 2>/dev/null || true

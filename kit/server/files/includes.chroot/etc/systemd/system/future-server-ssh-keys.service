@@ -1,0 +1,11 @@
+[Unit]
+Description=Future OS Server: make the SSH host keys on first start
+ConditionPathExists=!/etc/ssh/ssh_host_ed25519_key
+Before=ssh.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/ssh-keygen -A
+
+[Install]
+WantedBy=multi-user.target

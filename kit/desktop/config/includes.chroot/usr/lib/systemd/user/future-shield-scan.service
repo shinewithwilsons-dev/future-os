@@ -1,0 +1,8 @@
+[Unit]
+Description=Future Shield scheduled quick scan
+
+[Service]
+Type=oneshot
+Nice=15
+IOSchedulingClass=idle
+ExecStart=/usr/local/bin/future-shield --scheduled-scan

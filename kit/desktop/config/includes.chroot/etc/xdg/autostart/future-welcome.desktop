@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Welcome to Future OS
+Exec=sh -c "test -d /run/live/medium || exec future-welcome --if-first-run"
+Icon=preferences-desktop-theme
+X-KDE-autostart-phase=2
+NoDisplay=true

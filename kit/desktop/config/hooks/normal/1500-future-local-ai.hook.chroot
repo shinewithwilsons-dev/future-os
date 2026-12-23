@@ -1,0 +1,97 @@
+#!/bin/sh
+# Future OS 0.5: offline AI for Ultron.
+# Ollama (pinned release, checksum checked, CPU build only) and the Qwen3 1.7B model (Apache-2.0),
+# so Ultron answers with no internet and no key. An online AI is optional (`goose configure`).
+set -e
+OLLAMA_VER=0.40.25
+OLLAMA_SHA256=48dae470e2cf4a5d42d36dcf8a9364facef4bd277bf2a7a5e7518a9991d4ef99
+MODEL=qwen3
+TAG=1.7b
+SMALL_TAG=0.6b
+MODELS=/usr/share/ollama/models
+REG=https://registry.ollama.ai/v2/library
+
+DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends zstd curl ca-certificates python3
+T=$(mktemp -d)
+
+# 1. Ollama, CPU only (the GPU libraries are ~1.5 GB and need drivers Future OS does not ship)
+curl -fL --retry 5 -o $T/ollama.tar.zst \
+  "https://github.com/ollama/ollama/releases/download/v$OLLAMA_VER/ollama-linux-amd64.tar.zst"
+echo "$OLLAMA_SHA256  $T/ollama.tar.zst" | sha256sum -c -
+mkdir -p /usr/local/lib/ollama-dist
+tar --zstd -xf $T/ollama.tar.zst -C /usr/local/lib/ollama-dist \
+  --exclude='lib/ollama/cuda_*' --exclude='lib/ollama/rocm*' --exclude='lib/ollama/mlx*'
+rm -f $T/ollama.tar.zst
+ln -sf /usr/local/lib/ollama-dist/bin/ollama /usr/local/bin/ollama
+/usr/local/bin/ollama --version 2>&1 | grep -q "$OLLAMA_VER"
+
+# 2. The models, fetched blob by blob from the Ollama registry, each one checked against its digest.
+# Future OS 0.6.2: also qwen3:0.6b (about 500 MB) for PCs under 6 GB when the user turns the offline AI on
+# (Control Centre > Assistant; `future-ai model` picks which one Ultron and the Orb use).
+mkdir -p $MODELS/blobs $MODELS/manifests/registry.ollama.ai/library/$MODEL
+for MT in $TAG $SMALL_TAG; do
+curl -fsSL --retry 5 -H "Accept: application/vnd.docker.distribution.manifest.v2+json" \
+  "$REG/$MODEL/manifests/$MT" > $MODELS/manifests/registry.ollama.ai/library/$MODEL/$MT
+python3 -I - "$MODELS" "$REG/$MODEL" "$MT" <<'PY'
+import hashlib, json, os, subprocess, sys
+models, base, tag = sys.argv[1], sys.argv[2], sys.argv[3]
+man = json.load(open(os.path.join(models, "manifests/registry.ollama.ai/library/qwen3", tag)))
+for layer in [man["config"]] + man["layers"]:
+    digest = layer["digest"]; algo, hexd = digest.split(":")
+    out = os.path.join(models, "blobs", f"{algo}-{hexd}")
+    subprocess.run(["curl", "-fsSL", "--retry", "5", "-o", out, f"{base}/blobs/{digest}"], check=True)
+    h = hashlib.sha256()
+    with open(out, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    assert h.hexdigest() == hexd, f"checksum mismatch for {digest}"
+    assert os.path.getsize(out) == layer["size"], f"size mismatch for {digest}"
+    print("ok", digest[:19], layer["size"])
+lic = [l for l in man["layers"] if l["mediaType"].endswith(".license")][0]["digest"].replace(":", "-")
+text = open(os.path.join(models, "blobs", lic), encoding="utf-8", errors="replace").read(400)
+assert "Apache License" in text and "Version 2.0" in text, "model licence is not Apache-2.0"
+print("licence: Apache-2.0", tag)
+PY
+done
+chmod -R a+rX $MODELS
+rm -rf $T
+
+# 3. Service: local only (127.0.0.1), starts after the desktop so it does not slow boot
+id ollama >/dev/null 2>&1 || useradd --system --home-dir /var/lib/ollama --create-home --shell /usr/sbin/nologin ollama
+cat > /etc/systemd/system/ollama.service <<'UNIT'
+[Unit]
+Description=Ollama local AI (offline model for Ultron)
+After=network.target graphical.target
+
+[Service]
+User=ollama
+Group=ollama
+Environment=OLLAMA_HOST=127.0.0.1:11434
+Environment=OLLAMA_MODELS=/usr/share/ollama/models
+Environment=OLLAMA_NOPRUNE=1
+Environment=OLLAMA_KEEP_ALIVE=10m
+ExecStart=/usr/local/bin/ollama serve
+Restart=on-failure
+RestartSec=5
+Nice=5
+
+[Install]
+WantedBy=graphical.target
+UNIT
+systemctl enable ollama.service
+
+# 4. Ultron (Goose): local model by default.
+grep -q '^OLLAMA_HOST=' /etc/environment || echo 'OLLAMA_HOST=http://127.0.0.1:11434' >> /etc/environment
+# 0.6.3: Goose (Ultron's engine) reads OLLAMA_HOST; its model comes from `future-ai goose-config`.
+sed -i '/^OMNIROUTE_LOCAL_FALLBACK=/d' /etc/environment
+
+# Build check: the server starts and answers from the bundled model with no network access to the registry
+OLLAMA_HOST=127.0.0.1:11499 OLLAMA_MODELS=$MODELS OLLAMA_NOPRUNE=1 /usr/local/bin/ollama serve >/tmp/ollama-check.log 2>&1 &
+P=$!
+i=0; until OLLAMA_HOST=127.0.0.1:11499 /usr/local/bin/ollama list >/dev/null 2>&1 || [ $i -ge 30 ]; do sleep 1; i=$((i+1)); done
+OLLAMA_HOST=127.0.0.1:11499 /usr/local/bin/ollama list | grep -q "$MODEL:$TAG"
+OLLAMA_HOST=127.0.0.1:11499 /usr/local/bin/ollama list | grep -q "$MODEL:$SMALL_TAG"
+OLLAMA_HOST=127.0.0.1:11499 /usr/local/bin/ollama show "$MODEL:$TAG" --license | grep -q "Apache License"
+kill $P; wait $P 2>/dev/null || true
+rm -f /tmp/ollama-check.log
+echo "future-os: offline AI ready (ollama $OLLAMA_VER, $MODEL:$TAG and $MODEL:$SMALL_TAG, $(du -sh $MODELS | cut -f1) model, $(du -sh /usr/local/lib/ollama-dist | cut -f1) runtime)"

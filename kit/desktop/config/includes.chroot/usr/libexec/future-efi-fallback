@@ -1,0 +1,22 @@
+#!/bin/sh
+# Future OS: keep an installed PC bootable when its firmware forgets the "Future OS" boot entry
+# (BIOS reset, firmware update, moved disk). Runs inside the new system right after the installer
+# sets up GRUB. It is the standard Debian "extra removable" layout: shim in EFI/BOOT plus its fallback
+# helper, which finds EFI/Future_OS/BOOTX64.CSV and puts the boot entry back, with Secure Boot too.
+set -e
+[ -d /sys/firmware/efi ] || { echo "future-efi-fallback: BIOS boot, nothing to do"; exit 0; }
+E=/boot/efi/EFI
+S=$E/Future_OS
+[ -f $S/shimx64.efi ] && [ -f $S/grubx64.efi ] || { echo "future-efi-fallback: no shim/grub in $S, skipping"; exit 0; }
+B=$(ls -d $E/[Bb][Oo][Oo][Tt] 2>/dev/null | head -n 1)
+[ -n "$B" ] || B=$E/BOOT
+mkdir -p "$B" $E/debian
+cp $S/shimx64.efi "$B/bootx64.efi"
+cp $S/grubx64.efi "$B/grubx64.efi"
+for f in mmx64.efi fbx64.efi; do [ -f $S/$f ] && cp $S/$f "$B/$f"; done
+# Debian's signed GRUB reads its settings next to itself first, then from EFI/debian
+cp $S/grub.cfg "$B/grub.cfg"
+cp $S/grub.cfg $E/debian/grub.cfg
+# Later GRUB updates keep this layout
+echo "grub-efi-amd64 grub2/force_efi_extra_removable boolean true" | debconf-set-selections
+echo "future-efi-fallback: $B and $E/debian ready"

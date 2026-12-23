@@ -1,0 +1,35 @@
+#!/bin/sh
+# Future Welcome: first-run setup (look, Wi-Fi, privacy, files from Windows, safety, assistant).
+set -e
+/opt/future-apps/venv/bin/pip install --no-cache-dir /opt/future-welcome
+ln -sf /opt/future-apps/venv/bin/future-welcome /usr/local/bin/future-welcome
+cat > /usr/share/applications/future-welcome.desktop <<DESK
+[Desktop Entry]
+Type=Application
+Name=Welcome to Future OS
+Comment=Set your look, Wi-Fi and privacy, and bring your files from Windows
+Exec=future-welcome
+Icon=preferences-desktop-theme
+Categories=Settings;System;
+Keywords=setup;welcome;windows;import;theme;
+DESK
+# Default look for new users: Sunrise accent, light mode
+mkdir -p /etc/skel/.config/future-os
+[ -f /etc/skel/.config/future-os/look.json ] || printf '{"mode": "light", "accent": "Sunrise", "wallpaper": ""}\n' > /etc/skel/.config/future-os/look.json
+# Build-time check: the wizard must open offscreen and every step must load
+T=$(mktemp -d)
+HOME=$T XDG_CONFIG_HOME=$T QT_QPA_PLATFORM=offscreen /opt/future-apps/venv/bin/python - <<'PY'
+from PySide6.QtWidgets import QApplication
+app = QApplication([])
+from future_welcome import system
+from future_welcome.app import STEPS, Welcome
+class R(system.Runner):
+    def run(self, cmd, input=None, timeout=60):
+        self.log.append(cmd); return 127, ""
+w = Welcome(R()); w.testing = True
+for i in range(len(STEPS)):
+    w.go(i)
+assert w.stack.currentIndex() == len(STEPS) - 1
+print("Future Welcome build check passed")
+PY
+rm -rf "$T"

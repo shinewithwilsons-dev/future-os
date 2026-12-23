@@ -1,0 +1,33 @@
+---
+componentName:   futureos
+welcomeStyleCalamares: true
+welcomeExpandingLogo: true
+windowExpanding: normal
+windowSize: 900px,620px
+windowPlacement: center
+strings:
+    productName:         Future OS
+    shortProductName:    Future OS
+    version:             0.6.2
+    shortVersion:        0.6.2
+    versionedName:       Future OS 0.6.2
+    shortVersionedName:  Future OS 0.6.2
+    bootloaderEntryName: Future OS
+    productUrl:          ""
+    supportUrl:          ""
+    knownIssuesUrl:      ""
+    releaseNotesUrl:     ""
+    donateUrl:           ""
+sidebar: widget
+navigation: widget
+images:
+    productLogo:         "logo.png"
+    productIcon:         "logo.png"
+    productWelcome:      "welcome.png"
+slideshow:               "show.qml"
+slideshowAPI: 2
+style:
+   SidebarBackground:        "#141a3a"
+   SidebarText:              "#f0f4ff"
+   SidebarTextCurrent:       "#ffffff"
+   SidebarBackgroundCurrent: "#f26b3a"

@@ -1,0 +1,76 @@
+{
+  "manifest_version": 3,
+  "name": "Future Shield for Future Browser",
+  "short_name": "Future Shield",
+  "version": "0.1.0",
+  "description": "Blocks ads, trackers, coin miners and dangerous sites, shows who tried to track you, and checks downloads with Future Shield.",
+  "minimum_chrome_version": "120",
+  "icons": {
+    "16": "icons/shield-16.png",
+    "32": "icons/shield-32.png",
+    "48": "icons/shield-48.png",
+    "128": "icons/shield-128.png"
+  },
+  "action": {
+    "default_title": "Future Shield",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/shield-16.png",
+      "32": "icons/shield-32.png"
+    }
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "options_page": "report.html",
+  "permissions": [
+    "declarativeNetRequest",
+    "declarativeNetRequestFeedback",
+    "storage",
+    "tabs",
+    "downloads",
+    "nativeMessaging",
+    "notifications",
+    "alarms"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  "declarative_net_request": {
+    "rule_resources": [
+      {
+        "id": "ads",
+        "enabled": true,
+        "path": "rules/ads.json"
+      },
+      {
+        "id": "trackers",
+        "enabled": true,
+        "path": "rules/trackers.json"
+      },
+      {
+        "id": "social",
+        "enabled": true,
+        "path": "rules/social.json"
+      },
+      {
+        "id": "protect",
+        "enabled": true,
+        "path": "rules/protect.json"
+      }
+    ]
+  },
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "blocked.html",
+        "blocked.js",
+        "shield.css"
+      ],
+      "matches": [
+        "<all_urls>"
+      ]
+    }
+  ],
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAmWYh20k7XVesM8anmPY0tLH0Bm71+k1vq4xaZS0JV3SSBKDUXwbX60ze8a3WsEvuLorhd/F5ufrg6Nyi05YnA2x7/M0srzQTsE8zfMXEzzKVLhKDE9AOuyXq1+1K2Z44IrpQ+Nk5adk+Wa47OG7p+dPQkMz0ma7yVfjJyOMVFyTMc6GzCLvHCz/DYIzKC7PQKa3uFaPA8DhP54MYeY9nWp0trmjlmdfVTjLzkzOw2b/xhyFwCz28Z2sQmevPnCQaY7afpsqzkZFirqTag5GUwt6104xkT41RIgutZIbAvzDkFBMEJEFP+0qr7+wjnIpckjap+HoIChHXqVLzc1IQ8QIDAQAB"
+}

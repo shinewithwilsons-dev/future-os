@@ -1,0 +1,21 @@
+#!/bin/sh
+# Make the Future OS wallpaper the Plasma 6 default for new users.
+set -e
+W=/usr/share/wallpapers/FutureOS
+# Debian's look-and-feel uses "DebianTheme", an alternatives link; point it at ours.
+if update-alternatives --list desktop-plasma5-wallpaper >/dev/null 2>&1; then
+  update-alternatives --install /usr/share/wallpapers/DebianTheme desktop-plasma5-wallpaper $W 100
+  update-alternatives --set desktop-plasma5-wallpaper $W
+fi
+# Every look-and-feel package's default wallpaper
+for f in /usr/share/plasma/look-and-feel/*/contents/defaults; do
+  [ -f "$f" ] && sed -i 's/^Image=.*/Image=FutureOS/' "$f"
+done
+# Plasma theme fallback wallpaper
+for f in /usr/share/plasma/desktoptheme/*/plasmarc; do
+  [ -f "$f" ] && sed -i 's/^defaultWallpaperTheme=.*/defaultWallpaperTheme=FutureOS/' "$f"
+done
+# Future Welcome offers wallpapers from /usr/share/backgrounds/future-os
+mkdir -p /usr/share/backgrounds/future-os
+for f in $W/contents/images/*.png; do [ -f "$f" ] && ln -sf "$f" /usr/share/backgrounds/future-os/future-os-sunrise-$(basename "$f"); done
+true

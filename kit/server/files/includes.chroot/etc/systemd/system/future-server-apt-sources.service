@@ -1,0 +1,12 @@
+[Unit]
+Description=Future OS Server: make sure updates come from Debian's online sources
+ConditionKernelCommandLine=!boot=live
+ConditionPathExists=!/etc/apt/sources.list.d/debian.sources
+After=local-fs.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/future-server-apt-sources
+
+[Install]
+WantedBy=multi-user.target

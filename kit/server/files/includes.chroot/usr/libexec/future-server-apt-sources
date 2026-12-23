@@ -1,0 +1,21 @@
+#!/bin/sh
+# Future OS Server: if the system only knows the install disc, add Debian's online sources so updates work.
+set -e
+if grep -rhsq '^deb http\|^URIs: http' /etc/apt/sources.list /etc/apt/sources.list.d/; then
+  echo "Online package sources already set."; exit 0
+fi
+[ -f /etc/apt/sources.list ] && sed -i 's/^deb cdrom:/# deb cdrom:/' /etc/apt/sources.list
+cat > /etc/apt/sources.list.d/debian.sources <<'S'
+Types: deb
+URIs: http://deb.debian.org/debian
+Suites: trixie trixie-updates
+Components: main contrib non-free non-free-firmware
+Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg
+
+Types: deb
+URIs: http://security.debian.org/debian-security
+Suites: trixie-security
+Components: main contrib non-free non-free-firmware
+Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg
+S
+echo "Added Debian's online package sources."

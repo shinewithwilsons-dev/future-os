@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><link rel="stylesheet" href="shield.css"><link rel="stylesheet" href="popup.css"><script src="popup.js" defer></script></head>
+<body>
+  <div class="top">
+    <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 2 4 7v8c0 7.5 5 13 12 15 7-2 12-7.5 12-15V7z" fill="#2e7d32"/><path d="m10 16 4 4 8-9" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <div><h1>Future Shield</h1><div id="site" class="muted">…</div></div>
+  </div>
+  <div class="stats" aria-label="Blocked on this site in this tab">
+    <div class="stat"><b id="c-ads">0</b><span>Ads</span></div>
+    <div class="stat"><b id="c-trackers">0</b><span>Trackers</span></div>
+    <div class="stat"><b id="c-social">0</b><span>Social</span></div>
+    <div class="stat"><b id="c-protect">0</b><span>Danger</span></div>
+  </div>
+  <label class="switch"><span><b>Protection on this site</b><br><span id="sw-note" class="muted">Ads and trackers are blocked here.</span></span>
+    <input type="checkbox" id="sw" role="switch" aria-label="Protection on this site"></label>
+  <h2>Who tried to follow you here</h2>
+  <ul id="who"><li class="muted">Nobody yet.</li></ul>
+  <p class="muted" id="today"></p>
+  <a class="button" href="report.html" target="_blank" id="open">Full report and settings</a>
+</body></html>

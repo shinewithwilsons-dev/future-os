@@ -1,0 +1,11 @@
+#!/bin/sh
+# Future OS Server: turn on snapshots on first start when the system is on Btrfs (the installer's default).
+set -e
+fs=$(findmnt -no FSTYPE /)
+if [ "$fs" != btrfs ]; then
+  echo "The system is on $fs, not Btrfs: snapshots stay off."
+  exit 0
+fi
+snapper --no-dbus -c root create-config /
+snapper --no-dbus -c root create --cleanup-algorithm number --description "First start"
+echo "Snapshots are on."

@@ -1,0 +1,308 @@
+[
+{
+"id": 30001,
+"priority": 1,
+"action": {
+"type": "block"
+},
+"condition": {
+"requestDomains": [
+"coinhive.com"
+],
+"resourceTypes": [
+"script",
+"image",
+"xmlhttprequest",
+"sub_frame",
+"ping",
+"media",
+"font",
+"stylesheet",
+"websocket",
+"other"
+]
+}
+},
+{
+"id": 30002,
+"priority": 1,
+"action": {
+"type": "block"
+},
+"condition": {
+"requestDomains": [
+"coin-hive.com"
+],
+"resourceTypes": [
+"script",
+"image",
+"xmlhttprequest",
+"sub_frame",
+"ping",
+"media",
+"font",
+"stylesheet",
+"websocket",
+"other"
+]
+}
+},
+{
+"id": 30003,
+"priority": 1,
+"action": {
+"type": "block"
+},
+"condition": {
+"requestDomains": [
+"authedmine.com"
+],
+"resourceTypes": [
+"script",
+"image",
+"xmlhttprequest",
+"sub_frame",
+"ping",
+"media",
+"font",
+"stylesheet",
+"websocket",
+"other"
+]
+}
+},
+{
+"id": 30004,
+"priority": 1,
+"action": {
+"type": "block"
+},
+"condition": {
+"requestDomains": [
+"crypto-loot.com"
+],
+"resourceTypes": [
+"script",
+"image",
+"xmlhttprequest",
+"sub_frame",
+"ping",
+"media",
+"font",
+"stylesheet",
+"websocket",
+"other"
+]
+}
+},
+{
+"id": 30005,
+"priority": 1,
+"action": {
+"type": "block"
+},
+"condition": {
+"requestDomains": [
+"cryptoloot.pro"
+],
+"resourceTypes": [
+"script",
+"image",
+"xmlhttprequest",
+"sub_frame",
+"ping",
+"media",
+"font",
+"stylesheet",
+"websocket",
+"other"
+]
+}
+},
+{
+"id": 30006,
+"priority": 1,
+"action": {
+"type": "block"
+},
+"condition": {
+"requestDomains": [
+"webmine.cz"
+],
+"resourceTypes": [
+"script",
+"image",
+"xmlhttprequest",
+"sub_frame",
+"ping",
+"media",
+"font",
+"stylesheet",
+"websocket",
+"other"
+]
+}
+},
+{
+"id": 30007,
+"priority": 1,
+"action": {
+"type": "block"
+},
+"condition": {
+"requestDomains": [
+"minero.cc"
+],
+"resourceTypes": [
+"script",
+"image",
+"xmlhttprequest",
+"sub_frame",
+"ping",
+"media",
+"font",
+"stylesheet",
+"websocket",
+"other"
+]
+}
+},
+{
+"id": 30008,
+"priority": 1,
+"action": {
+"type": "block"
+},
+"condition": {
+"requestDomains": [
+"jsecoin.com"
+],
+"resourceTypes": [
+"script",
+"image",
+"xmlhttprequest",
+"sub_frame",
+"ping",
+"media",
+"font",
+"stylesheet",
+"websocket",
+"other"
+]
+}
+},
+{
+"id": 30009,
+"priority": 1,
+"action": {
+"type": "block"
+},
+"condition": {
+"requestDomains": [
+"coinimp.com"
+],
+"resourceTypes": [
+"script",
+"image",
+"xmlhttprequest",
+"sub_frame",
+"ping",
+"media",
+"font",
+"stylesheet",
+"websocket",
+"other"
+]
+}
+},
+{
+"id": 30010,
+"priority": 1,
+"action": {
+"type": "block"
+},
+"condition": {
+"requestDomains": [
+"webminepool.com"
+],
+"resourceTypes": [
+"script",
+"image",
+"xmlhttprequest",
+"sub_frame",
+"ping",
+"media",
+"font",
+"stylesheet",
+"websocket",
+"other"
+]
+}
+},
+{
+"id": 30011,
+"priority": 1,
+"action": {
+"type": "block"
+},
+"condition": {
+"requestDomains": [
+"monerominer.rocks"
+],
+"resourceTypes": [
+"script",
+"image",
+"xmlhttprequest",
+"sub_frame",
+"ping",
+"media",
+"font",
+"stylesheet",
+"websocket",
+"other"
+]
+}
+},
+{
+"id": 30012,
+"priority": 1,
+"action": {
+"type": "block"
+},
+"condition": {
+"requestDomains": [
+"testsafebrowsing.appspot.com"
+],
+"resourceTypes": [
+"script",
+"image",
+"xmlhttprequest",
+"sub_frame",
+"ping",
+"media",
+"font",
+"stylesheet",
+"websocket",
+"other"
+]
+}
+},
+{
+"id": 30013,
+"priority": 2,
+"action": {
+"type": "redirect",
+"redirect": {
+"extensionPath": "/blocked.html"
+}
+},
+"condition": {
+"requestDomains": [
+"testsafebrowsing.appspot.com"
+],
+"resourceTypes": [
+"main_frame"
+]
+}
+}
+]

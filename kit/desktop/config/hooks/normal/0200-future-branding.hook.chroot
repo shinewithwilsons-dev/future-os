@@ -1,0 +1,6 @@
+#!/bin/sh
+# Future OS naming and Flathub remote.
+set -e
+echo "futureos" > /etc/hostname
+echo "Future OS 0.6.2 \\n \\l" > /etc/issue
+flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo || true

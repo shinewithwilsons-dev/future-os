@@ -1,0 +1,7 @@
+[Unit]
+Description=Start the virus scanner and real-time protection (Future Shield)
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/systemctl --no-block start clamav-daemon.service clamav-clamonacc.service

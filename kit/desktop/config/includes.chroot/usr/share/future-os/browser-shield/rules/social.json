@@ -1,0 +1,402 @@
+[
+{
+"id": 20001,
+"priority": 1,
+"action": {
+"type": "block"
+},
+"condition": {
+"requestDomains": [
+"connect.facebook.net"
+],
+"resourceTypes": [
+"script",
+"image",
+"xmlhttprequest",
+"sub_frame",
+"ping",
+"media",
+"font",
+"stylesheet",
+"websocket",
+"other"
+],
+"domainType": "thirdParty"
+}
+},
+{
+"id": 20002,
+"priority": 1,
+"action": {
+"type": "block"
+},
+"condition": {
+"requestDomains": [
+"facebook.net"
+],
+"resourceTypes": [
+"script",
+"image",
+"xmlhttprequest",
+"sub_frame",
+"ping",
+"media",
+"font",
+"stylesheet",
+"websocket",
+"other"
+],
+"domainType": "thirdParty"
+}
+},
+{
+"id": 20003,
+"priority": 1,
+"action": {
+"type": "block"
+},
+"condition": {
+"requestDomains": [
+"pixel.facebook.com"
+],
+"resourceTypes": [
+"script",
+"image",
+"xmlhttprequest",
+"sub_frame",
+"ping",
+"media",
+"font",
+"stylesheet",
+"websocket",
+"other"
+],
+"domainType": "thirdParty"
+}
+},
+{
+"id": 20004,
+"priority": 1,
+"action": {
+"type": "block"
+},
+"condition": {
+"requestDomains": [
+"analytics.twitter.com"
+],
+"resourceTypes": [
+"script",
+"image",
+"xmlhttprequest",
+"sub_frame",
+"ping",
+"media",
+"font",
+"stylesheet",
+"websocket",
+"other"
+],
+"domainType": "thirdParty"
+}
+},
+{
+"id": 20005,
+"priority": 1,
+"action": {
+"type": "block"
+},
+"condition": {
+"requestDomains": [
+"static.ads-twitter.com"
+],
+"resourceTypes": [
+"script",
+"image",
+"xmlhttprequest",
+"sub_frame",
+"ping",
+"media",
+"font",
+"stylesheet",
+"websocket",
+"other"
+],
+"domainType": "thirdParty"
+}
+},
+{
+"id": 20006,
+"priority": 1,
+"action": {
+"type": "block"
+},
+"condition": {
+"requestDomains": [
+"ads-api.twitter.com"
+],
+"resourceTypes": [
+"script",
+"image",
+"xmlhttprequest",
+"sub_frame",
+"ping",
+"media",
+"font",
+"stylesheet",
+"websocket",
+"other"
+],
+"domainType": "thirdParty"
+}
+},
+{
+"id": 20007,
+"priority": 1,
+"action": {
+"type": "block"
+},
+"condition": {
+"requestDomains": [
+"snap.licdn.com"
+],
+"resourceTypes": [
+"script",
+"image",
+"xmlhttprequest",
+"sub_frame",
+"ping",
+"media",
+"font",
+"stylesheet",
+"websocket",
+"other"
+],
+"domainType": "thirdParty"
+}
+},
+{
+"id": 20008,
+"priority": 1,
+"action": {
+"type": "block"
+},
+"condition": {
+"requestDomains": [
+"px.ads.linkedin.com"
+],
+"resourceTypes": [
+"script",
+"image",
+"xmlhttprequest",
+"sub_frame",
+"ping",
+"media",
+"font",
+"stylesheet",
+"websocket",
+"other"
+],
+"domainType": "thirdParty"
+}
+},
+{
+"id": 20009,
+"priority": 1,
+"action": {
+"type": "block"
+},
+"condition": {
+"requestDomains": [
+"analytics.tiktok.com"
+],
+"resourceTypes": [
+"script",
+"image",
+"xmlhttprequest",
+"sub_frame",
+"ping",
+"media",
+"font",
+"stylesheet",
+"websocket",
+"other"
+],
+"domainType": "thirdParty"
+}
+},
+{
+"id": 20010,
+"priority": 1,
+"action": {
+"type": "block"
+},
+"condition": {
+"requestDomains": [
+"ct.pinterest.com"
+],
+"resourceTypes": [
+"script",
+"image",
+"xmlhttprequest",
+"sub_frame",
+"ping",
+"media",
+"font",
+"stylesheet",
+"websocket",
+"other"
+],
+"domainType": "thirdParty"
+}
+},
+{
+"id": 20011,
+"priority": 1,
+"action": {
+"type": "block"
+},
+"condition": {
+"requestDomains": [
+"sc-static.net"
+],
+"resourceTypes": [
+"script",
+"image",
+"xmlhttprequest",
+"sub_frame",
+"ping",
+"media",
+"font",
+"stylesheet",
+"websocket",
+"other"
+],
+"domainType": "thirdParty"
+}
+},
+{
+"id": 20012,
+"priority": 1,
+"action": {
+"type": "block"
+},
+"condition": {
+"requestDomains": [
+"tr.snapchat.com"
+],
+"resourceTypes": [
+"script",
+"image",
+"xmlhttprequest",
+"sub_frame",
+"ping",
+"media",
+"font",
+"stylesheet",
+"websocket",
+"other"
+],
+"domainType": "thirdParty"
+}
+},
+{
+"id": 20013,
+"priority": 1,
+"action": {
+"type": "block"
+},
+"condition": {
+"requestDomains": [
+"alb.reddit.com"
+],
+"resourceTypes": [
+"script",
+"image",
+"xmlhttprequest",
+"sub_frame",
+"ping",
+"media",
+"font",
+"stylesheet",
+"websocket",
+"other"
+],
+"domainType": "thirdParty"
+}
+},
+{
+"id": 20014,
+"priority": 1,
+"action": {
+"type": "block"
+},
+"condition": {
+"requestDomains": [
+"q.quora.com"
+],
+"resourceTypes": [
+"script",
+"image",
+"xmlhttprequest",
+"sub_frame",
+"ping",
+"media",
+"font",
+"stylesheet",
+"websocket",
+"other"
+],
+"domainType": "thirdParty"
+}
+},
+{
+"id": 20015,
+"priority": 1,
+"action": {
+"type": "block"
+},
+"condition": {
+"requestDomains": [
+"addthis.com"
+],
+"resourceTypes": [
+"script",
+"image",
+"xmlhttprequest",
+"sub_frame",
+"ping",
+"media",
+"font",
+"stylesheet",
+"websocket",
+"other"
+],
+"domainType": "thirdParty"
+}
+},
+{
+"id": 20016,
+"priority": 1,
+"action": {
+"type": "block"
+},
+"condition": {
+"requestDomains": [
+"sharethis.com"
+],
+"resourceTypes": [
+"script",
+"image",
+"xmlhttprequest",
+"sub_frame",
+"ping",
+"media",
+"font",
+"stylesheet",
+"websocket",
+"other"
+],
+"domainType": "thirdParty"
+}
+}
+]

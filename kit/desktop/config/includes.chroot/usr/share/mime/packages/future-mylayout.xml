@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="application/x-future-mylayout">
+    <comment>Future Layout document</comment>
+    <sub-class-of type="application/zip"/>
+    <glob pattern="*.mylayout"/>
+    <magic priority="60"><match type="string" offset="30" value="mimetypeapplication/x-future-mylayout"/></magic>
+    <icon name="x-office-document"/>
+  </mime-type>
+</mime-info>

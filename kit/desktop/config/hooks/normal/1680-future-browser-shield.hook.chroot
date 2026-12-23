@@ -1,0 +1,55 @@
+#!/bin/sh
+# Future Shield for Future Browser: the built-in blocking extension, its helper, and new Browser/Shield icons.
+set -e
+EXT=/usr/share/future-os/browser-shield
+LISTS=/usr/share/future-os/browser-shield-lists
+chmod 0755 /usr/libexec/future-shield-browser-host
+chmod -R a+rX "$EXT" /etc/chromium/native-messaging-hosts
+# Chromium builds its own rule index; a shipped copy is stale and the system folder is read-only.
+rm -rf /usr/share/future-os/browser-shield/_metadata
+# Add known malware and scam hosts from URLhaus (abuse.ch) at build time when it can be reached; the
+# extension works without it (it then blocks only its own list).
+if command -v wget >/dev/null && wget -q -T 30 -t 2 -O /tmp/urlhaus.txt https://urlhaus.abuse.ch/downloads/hostfile/; then
+  awk '!/^#/ && NF>=2 {print $2}' /tmp/urlhaus.txt > "$LISTS/danger-feed.txt"
+  echo "1680: $(wc -l < "$LISTS/danger-feed.txt") dangerous hosts from URLhaus"
+fi
+rm -f /tmp/urlhaus.txt
+if [ -f "$LISTS/danger-feed.txt" ]; then
+  ( cd "$LISTS/.." && mkdir -p /tmp/fsb && cp -r "$LISTS" /tmp/fsb/lists && ln -s "$EXT" /tmp/fsb/extension \
+    && python3 -I /tmp/fsb/lists/build.py ) ; rm -rf /tmp/fsb
+fi
+# Icons: our own drawings replace the logo copies that 0500 put in place
+for app in future-browser future-shield; do
+  rm -f /usr/share/icons/hicolor/256x256/apps/$app.png
+done
+gtk-update-icon-cache -f -t /usr/share/icons/hicolor 2>/dev/null || true
+# Build check: the rules are valid, inside Chromium's limits, and the helper refuses anything off its list.
+python3 -I - "$EXT" <<'PY'
+import json, subprocess, struct, sys
+from pathlib import Path
+ext = Path(sys.argv[1])
+m = json.loads((ext / "manifest.json").read_text())
+total = 0
+for rs in m["declarative_net_request"]["rule_resources"]:
+    rules = json.loads((ext / rs["path"]).read_text())
+    ids = [r["id"] for r in rules]
+    assert len(ids) == len(set(ids)), rs["id"]
+    assert all(r["action"]["type"] in ("block", "redirect") for r in rules)
+    total += len(rules)
+assert 100 < total < 300000, total
+body = json.dumps({"type": "run", "cmd": "id"}).encode()
+r = subprocess.run(["/usr/libexec/future-shield-browser-host"], input=struct.pack("<I", len(body)) + body, capture_output=True)
+assert json.loads(r.stdout[4:])["ok"] is False
+print(f"Future Shield for Future Browser build check passed ({total} rules)")
+PY
+# Build check: the browser start file gives each user a writable copy of the extension.
+rm -rf /tmp/fs-home; mkdir -p /tmp/fs-home
+flags=$(env -u XDG_DATA_HOME HOME=/tmp/fs-home sh -c '. /etc/chromium.d/future-shield; echo "$CHROMIUM_FLAGS"')
+case "$flags" in
+  *"--load-extension=/tmp/fs-home/.local/share/future-os/browser-shield "*) ;;
+  *) echo "1680: browser start file check failed: $flags"; exit 1 ;;
+esac
+test -f /tmp/fs-home/.local/share/future-os/browser-shield/rules/ads.json
+test ! -e /usr/share/future-os/browser-shield/_metadata
+rm -rf /tmp/fs-home
+echo "1680: Future Browser loads a per-user copy of the Shield extension"

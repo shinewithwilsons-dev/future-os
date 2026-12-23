@@ -1,0 +1,28 @@
+# Goes to /etc/xdg/kwinrulesrc
+# The Orb must not grab keyboard focus when it appears (at login it stole Enter
+# from Welcome). Qt's "don't take focus" flag is ignored under Wayland, and the
+# Orb bubble and its question panel share one class and title, so "never accept
+# focus" would also block typing a question. Extreme focus-stealing prevention
+# stops only the grab on appear; the panel still takes typing after Meta+Space.
+# Tested on the 0.6 install, 22 Dec 2026.
+[General]
+count=2
+rules=future-orb,future-polkit
+
+[future-orb]
+Description=Future Orb does not grab focus when it appears
+wmclass=future-orb
+wmclassmatch=1
+fsplevel=4
+fsplevelrule=2
+
+# 0.6.3: the password prompt (polkit agent) opened behind other windows the first time, so a click on
+# Uninstall seemed to do nothing. Keep it above everything and let it take focus when it appears.
+[future-polkit]
+Description=Password prompts come to the front
+wmclass=polkit-kde-authentication-agent
+wmclassmatch=2
+above=true
+aboverule=2
+fsplevel=0
+fsplevelrule=2

@@ -1,0 +1,16 @@
+[Unit]
+Description=Future OS Server: firewall on first start (only SSH and the control panel come in)
+ConditionPathExists=!/var/lib/future-shield/firewall-done
+After=network-pre.target ufw.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/sbin/ufw default deny incoming
+ExecStart=/usr/sbin/ufw default allow outgoing
+ExecStart=/usr/sbin/ufw allow 22/tcp
+ExecStart=/usr/sbin/ufw allow 9090/tcp
+ExecStart=/usr/sbin/ufw --force enable
+ExecStartPost=/usr/bin/touch /var/lib/future-shield/firewall-done
+
+[Install]
+WantedBy=multi-user.target

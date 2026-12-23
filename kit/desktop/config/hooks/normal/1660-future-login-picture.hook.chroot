@@ -1,0 +1,11 @@
+#!/bin/sh
+# Future OS 0.6.1: the sunrise picture on the login screen for every user (home folders are private,
+# so the login screen reads it from AccountsService), and the desktop-first limits for the offline AI.
+set -e
+chmod 755 /usr/libexec/future-login-picture
+sh -n /usr/libexec/future-login-picture
+test -f /usr/share/plasma/avatars/future-sunrise.png || echo "1660: warning, future-sunrise.png missing"
+systemctl enable future-login-picture.service
+test -f /etc/systemd/system/ollama.service.d/10-future-desktop-first.conf
+test -f /etc/xdg/kwinrulesrc
+echo "1660: login picture service on"

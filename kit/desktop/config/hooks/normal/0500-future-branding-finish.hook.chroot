@@ -1,0 +1,30 @@
+#!/bin/sh
+# Future OS 0.5: browser default, icons, and removing leftover upstream branding.
+set -e
+# Future Browser is the default web browser
+update-alternatives --set x-www-browser /usr/bin/chromium || true
+mkdir -p /etc/xdg
+cat > /etc/xdg/mimeapps.list <<MIME
+[Default Applications]
+text/html=future-browser.desktop
+x-scheme-handler/http=future-browser.desktop
+x-scheme-handler/https=future-browser.desktop
+MIME
+# Hide Chromium's own menu entry so only "Future Browser" shows
+if [ -f /usr/share/applications/chromium.desktop ]; then
+  grep -q '^NoDisplay=true' /usr/share/applications/chromium.desktop || \
+    sed -i '0,/^\[Desktop Entry\]/s//[Desktop Entry]\nNoDisplay=true/' /usr/share/applications/chromium.desktop
+fi
+# Icons: Browser, Shield and Archive ship their own (includes.chroot); the rest use the logo
+for size in 256x256; do
+  d=/usr/share/icons/hicolor/$size/apps
+  mkdir -p $d
+  for app in future-browser future-archive future-shield future-os; do
+    [ -f $d/$app.png ] || cp /usr/share/pixmaps/future-os-logo.png $d/$app.png
+  done
+done
+gtk-update-icon-cache -f /usr/share/icons/hicolor 2>/dev/null || true
+sed -i 's/^Icon=.*/Icon=future-archive/' /usr/share/applications/future-archive.desktop
+sed -i 's/^Icon=.*/Icon=future-shield/' /usr/share/applications/future-shield.desktop
+# Remove the upstream KDE welcome app (its mascot screen); Future OS will ship its own
+apt-get purge -y plasma-welcome 2>/dev/null || true

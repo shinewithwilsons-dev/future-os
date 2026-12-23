@@ -1,0 +1,13 @@
+# Future Control Centre: backup, snapshots, sound, notifications
+rsync
+snapper
+btrfs-progs
+wireplumber
+libnotify-bin
+# Apps, Hardware and drivers, System tools pages
+pciutils
+usbutils
+mesa-utils
+kinfocenter
+plasma-systemmonitor
+partitionmanager

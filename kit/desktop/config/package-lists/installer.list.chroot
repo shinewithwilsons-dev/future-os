@@ -1,0 +1,6 @@
+# Future OS 0.5 desktop installer
+calamares
+calamares-settings-debian
+btrfs-progs
+cryptsetup
+cryptsetup-initramfs

@@ -1,0 +1,4 @@
+#!/bin/sh
+# remove build-time download helpers
+rm -f /root/.wgetrc /usr/local/bin/wget
+rm -rf /root/fw-cache

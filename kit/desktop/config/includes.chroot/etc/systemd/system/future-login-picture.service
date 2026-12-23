@@ -1,0 +1,11 @@
+[Unit]
+Description=Future OS: default user picture on the login screen
+Before=display-manager.service
+After=local-fs.target accounts-daemon.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/future-login-picture
+
+[Install]
+WantedBy=multi-user.target

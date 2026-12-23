@@ -1,0 +1,7 @@
+main { max-width: 900px; margin: 0 auto; padding: 28px; }
+.chart { display: flex; align-items: flex-end; gap: 4px; height: 140px; padding: 8px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
+.bar { flex: 1; background: var(--ok); border-radius: 3px 3px 0 0; min-height: 2px; position: relative; }
+.bar.today { background: var(--accent); }
+.cols { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+.cats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+li button { padding: 2px 10px; }

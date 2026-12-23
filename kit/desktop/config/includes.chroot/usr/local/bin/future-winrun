@@ -1,0 +1,28 @@
+#!/bin/sh
+# Future OS: run a Windows program (.exe/.msi) with Wine, after a virus scan.
+set -u
+f="${1:-}"
+if [ -z "$f" ] || [ ! -f "$f" ]; then
+  kdialog --error "Choose a Windows program (.exe or .msi) to run." 2>/dev/null || echo "usage: future-winrun FILE.exe" >&2
+  exit 2
+fi
+name=$(basename "$f")
+# 1. Scan with Future Shield (ClamAV) first.
+if command -v clamdscan >/dev/null 2>&1; then
+  out=$(clamdscan --no-summary --fdpass "$f" 2>&1); rc=$?
+  [ $rc -eq 2 ] && { out=$(clamscan --no-summary "$f" 2>&1); rc=$?; }
+  if [ $rc -eq 1 ]; then
+    kdialog --error "Future Shield blocked $name. It contains a threat:\n\n$out" 2>/dev/null || echo "BLOCKED: $out" >&2
+    exit 1
+  fi
+fi
+# 2. First run: create the Windows environment (~/.wine) quietly.
+if [ ! -d "${WINEPREFIX:-$HOME/.wine}/drive_c" ]; then
+  notify-send -i wine "Windows apps" "Setting up Windows support for the first time (about a minute)..." 2>/dev/null
+  WINEDEBUG=-all wineboot -u >/dev/null 2>&1
+fi
+# 3. Run it.
+case "$name" in
+  *.msi|*.MSI) exec env WINEDEBUG=-all wine msiexec /i "$f" ;;
+  *)           exec env WINEDEBUG=-all wine start /unix "$f" ;;
+esac

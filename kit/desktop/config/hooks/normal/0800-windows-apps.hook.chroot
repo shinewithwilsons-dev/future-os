@@ -1,0 +1,23 @@
+#!/bin/sh
+# Windows app support: Wine (64-bit and 32-bit programs), winetricks, and
+# double-click .exe/.msi -> virus scan -> run.
+set -e
+dpkg --add-architecture i386
+apt-get update
+DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+  wine wine64 wine32:i386 libwine libwine:i386 fonts-wine winetricks cabextract \
+  || DEBIAN_FRONTEND=noninteractive apt-get install -y wine wine64 fonts-wine winetricks cabextract
+apt-get clean
+# Make "Run Windows Program" the default for .exe and .msi files
+# (0500 wrote /etc/xdg/mimeapps.list with only a [Default Applications] section).
+M=/etc/xdg/mimeapps.list
+[ -f $M ] || echo '[Default Applications]' > $M
+for t in application/x-ms-dos-executable application/x-msdownload application/x-msi \
+         application/vnd.microsoft.portable-executable; do
+  grep -q "^$t=" $M || printf '%s=future-winrun.desktop\n' "$t" >> $M
+done
+# Hide Wine's own menu entries that confuse new users; keep the uninstaller/config.
+[ -f /usr/share/applications/wine.desktop ] && \
+  sed -i '0,/^\[Desktop Entry\]/s//[Desktop Entry]\nNoDisplay=true/' /usr/share/applications/wine.desktop
+update-desktop-database /usr/share/applications 2>/dev/null || true
+wine --version

@@ -1,0 +1,93 @@
+#!/bin/sh
+# Future OS 0.5: gaming ready. 32-bit graphics, Vulkan, GameMode and controllers are in the image.
+# Steam itself is not: Valve requires each user to accept its licence, so "Get Steam" installs it on first use.
+set -e
+dpkg --print-foreign-architectures | grep -qx i386 || { dpkg --add-architecture i386; apt-get update; }
+DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+  mesa-vulkan-drivers mesa-vulkan-drivers:i386 libgl1-mesa-dri:i386 libgl1:i386 libvulkan1 libvulkan1:i386 \
+  vulkan-tools gamemode libgamemode0:i386 libgamemodeauto0:i386 steam-devices joystick
+apt-get clean
+
+cat > /usr/local/lib/future-steam-sources <<'SH'
+#!/bin/sh
+# Steam is in Debian's contrib section (its libraries in non-free). The installer (Calamares)
+# writes a sources.list with only main + non-free-firmware, so add the two sections for apt.
+f=/etc/apt/sources.list.d/future-steam.sources
+[ -f "$f" ] && exit 0
+suite=$(awk '$1 == "deb" && $2 ~ /deb\.debian\.org\/debian\/?$/ {print $3; exit}' /etc/apt/sources.list 2>/dev/null)
+[ -n "$suite" ] || suite=trixie
+cat > "$f" <<EOF
+Types: deb
+URIs: http://deb.debian.org/debian
+Suites: $suite $suite-updates
+Components: contrib non-free
+Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg
+EOF
+SH
+chmod 755 /usr/local/lib/future-steam-sources
+
+cat > /usr/local/lib/future-get-steam-install <<'SH'
+#!/bin/sh
+# Runs inside the Get Steam terminal window.
+echo "Installing Steam. You will be asked for your password, then to accept Valve's Steam licence."
+echo
+if pkexec sh -c '/usr/local/lib/future-steam-sources && apt-get update && DEBIAN_FRONTEND=dialog apt-get install -y steam-installer && /usr/local/bin/future-gaming enable'; then
+  echo; echo "Steam is installed. Starting it now..."
+  setsid steam >/dev/null 2>&1 &
+  sleep 3
+else
+  echo; echo "Steam was not installed. Press Enter to close this window."
+  read x
+fi
+SH
+chmod 755 /usr/local/lib/future-get-steam-install
+
+cat > /usr/local/bin/future-get-steam <<'SH'
+#!/bin/sh
+# Opens Steam, installing it first (you accept Valve's licence in the window that opens).
+if command -v steam >/dev/null 2>&1; then exec steam "$@"; fi
+exec konsole --hide-menubar -e /usr/local/lib/future-get-steam-install
+SH
+chmod 755 /usr/local/bin/future-get-steam
+
+cat > /usr/local/bin/future-gaming <<'SH'
+#!/bin/sh
+# future-gaming enable|disable|status : the "Enable gaming" switch (enable/disable need administrator rights).
+F=/etc/sysctl.d/80-future-gaming.conf
+case "$1" in
+  enable)  echo "vm.max_map_count = 2147483642" > $F; sysctl -q -p $F; echo "Gaming tweaks on." ;;
+  disable) rm -f $F; sysctl -q -w vm.max_map_count=65530; echo "Gaming tweaks off." ;;
+  status|"")
+    if [ -f $F ]; then echo "Gaming tweaks: on"; else echo "Gaming tweaks: off"; fi
+    if command -v steam >/dev/null 2>&1; then echo "Steam: installed"; else echo "Steam: not installed (open Get Steam)"; fi
+    if command -v gamemoded >/dev/null 2>&1; then echo "GameMode: available (Steam launch option: gamemoderun %command%)"; fi ;;
+  *) echo "usage: future-gaming enable|disable|status"; exit 2 ;;
+esac
+SH
+chmod 755 /usr/local/bin/future-gaming
+
+cat > /usr/share/applications/future-get-steam.desktop <<'DESK'
+[Desktop Entry]
+Type=Application
+Name=Get Steam
+GenericName=Games store
+Comment=Install and open Steam (Windows games run through Proton)
+Exec=future-get-steam
+Icon=applications-games
+Categories=Game;
+Keywords=steam;games;proton;gaming;
+DESK
+
+cat > /usr/share/applications/future-gaming.desktop <<'DESK'
+[Desktop Entry]
+Type=Application
+Name=Enable gaming
+Comment=Turn on the system settings some big games need
+Exec=sh -c "pkexec /usr/local/bin/future-gaming enable && notify-send 'Future OS' 'Gaming tweaks are on.'"
+Icon=input-gaming
+Categories=Game;Settings;
+DESK
+
+dpkg -s mesa-vulkan-drivers:i386 libgl1-mesa-dri:i386 gamemode steam-devices >/dev/null
+for s in /usr/local/bin/future-get-steam /usr/local/bin/future-gaming /usr/local/lib/future-get-steam-install /usr/local/lib/future-steam-sources; do sh -n "$s"; done
+echo "future-os: gaming ready (gamemode $(dpkg-query -W -f='${Version}' gamemode), 32-bit Vulkan ok)"

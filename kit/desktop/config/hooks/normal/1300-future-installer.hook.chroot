@@ -1,0 +1,14 @@
+#!/bin/sh
+# Future OS 0.5: desktop installer (Calamares) with Future OS branding, Btrfs and disk encryption on by default.
+set -e
+sed -i "s/^branding: .*/branding: futureos/" /etc/calamares/settings.conf
+grep -q "^branding: futureos" /etc/calamares/settings.conf
+# "Install Future OS" launcher (menu and live desktop icon)
+for f in /usr/share/applications/calamares-install-debian.desktop /usr/share/applications/calamares.desktop; do
+  [ -f "$f" ] || continue
+  sed -i "s/^Name=.*/Name=Install Future OS/; s/^Name\[.*//; s/^GenericName=.*/GenericName=Install Future OS on this computer/; s/^Comment=.*/Comment=Install Future OS on this computer/; s/^Comment\[.*//; s/^Icon=.*/Icon=future-os/" "$f"
+done
+# The installer also needs: Btrfs tools, cryptsetup in the installed system
+dpkg -s btrfs-progs cryptsetup cryptsetup-initramfs >/dev/null
+# Snapper later uses /.snapshots; nothing else to set up here.
+echo "future-os: calamares branding $(grep ^branding: /etc/calamares/settings.conf)"

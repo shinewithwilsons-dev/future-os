@@ -1,0 +1,8 @@
+{
+    "KPlugin": {
+        "Authors": [ { "Name": "Future OS Project" } ],
+        "Id": "FutureOS",
+        "License": "CC-BY-SA-4.0",
+        "Name": "Future OS"
+    }
+}

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="application/x-future-mycut">
+    <comment>Future Cut video project</comment>
+    <sub-class-of type="application/json"/>
+    <glob pattern="*.mycut"/>
+    <icon name="video-x-generic"/>
+  </mime-type>
+</mime-info>

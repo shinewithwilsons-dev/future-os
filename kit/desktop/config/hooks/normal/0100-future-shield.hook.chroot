@@ -1,0 +1,27 @@
+#!/bin/sh
+# Turn on firewall, AppArmor and ClamAV on-access scanning by default.
+set -e
+ufw default deny incoming
+ufw default allow outgoing
+sed -i 's/^ENABLED=no/ENABLED=yes/' /etc/ufw/ufw.conf
+systemctl enable apparmor clamav-freshclam clamav-daemon || true
+
+# On-access scanning of user home folders (downloads, USB mounts)
+cat >> /etc/clamav/clamd.conf <<CONF
+OnAccessIncludePath /home
+OnAccessIncludePath /media
+OnAccessExcludeUname clamav
+OnAccessPrevention yes
+CONF
+cat > /etc/systemd/system/clamonacc.service <<UNIT
+[Unit]
+Description=ClamAV on-access scanner (Future Shield)
+After=clamav-daemon.service
+Requires=clamav-daemon.service
+[Service]
+ExecStart=/usr/sbin/clamonacc -F --fdpass --log=/var/log/clamav/clamonacc.log
+Restart=on-failure
+[Install]
+WantedBy=multi-user.target
+UNIT
+systemctl enable clamonacc.service || true

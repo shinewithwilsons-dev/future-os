@@ -1,0 +1,14 @@
+# Future OS Server: the basics a server needs without a desktop
+sudo
+curl
+less
+htop
+bash-completion
+vim-tiny
+network-manager
+rsync
+pciutils
+usbutils
+btrfs-progs
+cryptsetup
+cryptsetup-initramfs

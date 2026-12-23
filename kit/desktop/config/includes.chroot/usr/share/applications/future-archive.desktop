@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Future Archive
+Comment=Create and open zip, 7z and tar archives
+Exec=future-archive-gui %f
+Icon=package-x-generic
+Categories=Utility;Archiving;Compression;
+MimeType=application/zip;application/x-7z-compressed;application/x-tar;application/x-compressed-tar;application/x-bzip-compressed-tar;application/x-xz-compressed-tar;
