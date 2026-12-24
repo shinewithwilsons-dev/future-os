@@ -145,13 +145,28 @@ def close(a: str, b: str) -> bool:
     return bool(wb) and len(wa & wb) >= max(1, round(len(wb) * 0.75))
 
 
+VARIANT = re.compile(r"type beat|instrumental|mash ?up|remix|\bcover\b|karaoke|\b8d\b|sped up|slowed|nightcore|"
+                     r"reaction|tribute|bass boosted|\bmedley\b|\bmix\)|\[free\]|\bfree\b.*\bbeat\b|tutorial|lesson", re.I)
+
+
+def song_like(h: Track, asked: str = "") -> bool:
+    """A real song of normal length, not a beat, cover, remix or mash-up (unless that's what was asked for)."""
+    if h.extra.get("folder") or h.extra.get("live"):
+        return False
+    if h.duration and not 60 <= h.duration <= 480:
+        return False
+    m = VARIANT.search(h.title)
+    if m and not VARIANT.search(asked):
+        return False
+    return not (" / " in h.title and " / " not in asked)       # "Song A / Song B" mash-ups
+
+
 def best_match(song: dict, hits: list[Track]) -> Track | None:
     """The search result that really is the song: a song's length (1–8 minutes), the right title, and the
     right artist if we can tell. Anything else (fan uploads with other titles, long mixes, videos that
     aren't songs) is skipped rather than added."""
     title, artist = song.get("title", ""), song.get("artist", "")
-    ok = [h for h in hits if not h.extra.get("folder") and not h.extra.get("live")
-          and (not h.duration or 60 <= h.duration <= 480)]
+    ok = [h for h in hits if song_like(h, title)]
     for test in (lambda h: h.title.strip().lower() == title.strip().lower() and (not artist or same(h.artist, artist)),
                  lambda h: same(h.title, title) and (not artist or same(h.artist, artist) or close(h.artist, artist)),
                  lambda h: same(h.title, title) and artist and norm(artist) in norm(h.title + " " + h.artist),

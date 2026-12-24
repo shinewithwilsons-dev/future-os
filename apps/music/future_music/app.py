@@ -25,7 +25,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QComb
 
 from . import __version__
 from . import look as _look
-from .ai import IDEAS, PlaylistAI, best_match, match_local, nice_name, without_ai
+from .ai import IDEAS, PlaylistAI, best_match, match_local, song_like, nice_name, without_ai
 from .engine import BANDS, PRESETS, filter_chain, make_engine
 from .icons import icon, pixmap
 from .info import Info, facts, norm
@@ -3240,11 +3240,14 @@ class MusicWindow(QMainWindow):
             if t is not None or not yt:
                 return t
             q = f"{song.get('artist', '')} - {song['title']}".strip(" -")
-            try:
-                hits = online.search(q + " audio", limit=8)
-            except Exception:
-                return None
-            return best_match(song, hits)
+            for query in (q + " audio", q):               # a second, plainer search if the first finds nothing right
+                try:
+                    hit = best_match(song, online.search(query, limit=8))
+                except Exception:
+                    return None
+                if hit is not None:
+                    return hit
+            return None
 
         def work():
             model = ai.model()
@@ -3268,14 +3271,20 @@ class MusicWindow(QMainWindow):
                     if t.key not in keys:
                         keys.add(t.key)
                         out.append(t)
-            if len(out) < count // 2 and yt:
-                try:
-                    for t in online.search(prompt, limit=count):
-                        if t.key not in keys and len(out) < count:
+            if len(out) < count and yt:
+                # top up with songs like the ones found (song radio), or a search if nothing was found
+                say("Adding a few more songs like these…")
+                for seed in list(out[:3]) or [None]:
+                    try:
+                        more = online.radio(seed, limit=count) if seed else online.search(prompt, limit=count)
+                    except Exception:
+                        continue
+                    for t in more:
+                        if len(out) >= count:
+                            break
+                        if t.key not in keys and song_like(t):
                             keys.add(t.key)
                             out.append(t)
-                except Exception:
-                    pass
             return name, out, bool(model and songs)
 
         def done(res, err):
