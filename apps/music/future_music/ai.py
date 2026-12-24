@@ -146,14 +146,14 @@ def close(a: str, b: str) -> bool:
 
 
 VARIANT = re.compile(r"type beat|instrumental|mash ?up|remix|\bcover\b|karaoke|\b8d\b|sped up|slowed|nightcore|"
-                     r"reaction|tribute|bass boosted|\bmedley\b|\bmix\)|\[free\]|\bfree\b.*\bbeat\b|tutorial|lesson", re.I)
+                     r"reaction|tribute|bass boosted|\bmedley\b|\bmix\)|\[free\]|\bfree\b.*\bbeat\b|tutorial|lesson|pit view|fan ?cam|\bconcert\b|\blive (?:at|from|in)\b|\(live\)", re.I)
 
 
 def song_like(h: Track, asked: str = "") -> bool:
     """A real song of normal length, not a beat, cover, remix or mash-up (unless that's what was asked for)."""
     if h.extra.get("folder") or h.extra.get("live"):
         return False
-    if h.duration and not 60 <= h.duration <= 480:
+    if h.duration and not 90 <= h.duration <= 480:
         return False
     m = VARIANT.search(h.title)
     if m and not VARIANT.search(asked):

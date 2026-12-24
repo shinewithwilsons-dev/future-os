@@ -134,7 +134,7 @@ def test_ai_search_matching_skips_wrong_videos():
             Track("online", "c", "Someone Like You (Live at the Royal Albert Hall)", "Adele", duration=300),
             Track("online", "d", "Someone Like You", "Adele", duration=285)]
     assert best_match(want, hits).ref == "d"
-    assert best_match(want, hits[:3]).ref == "c"            # a live version is still the song
+    assert best_match(want, hits[:3]) is None               # a live recording is skipped too
     assert best_match(want, hits[:2]) is None               # nothing right: skip it
     # seen in the 0.6.5 VM: a mash-up and a "type beat" got in
     assert best_match({"title": "Levitating", "artist": "Dua Lipa"},
@@ -143,6 +143,8 @@ def test_ai_search_matching_skips_wrong_videos():
     assert best_match({"title": "SOS", "artist": "The Weeknd"},
                       [Track("online", "t", '[FREE] The Weeknd Type Beat "SOS" Radio Pop Instrumental', "Faby Beats",
                              duration=180)]) is None
+    assert best_match({"title": "Sweet Child O' Mine", "artist": "Guns N' Roses"},
+                      [Track("online", "g", "Sweet Child O' Mine (PIT VIEW!!! :D)", "Green Day", duration=61)]) is None
     assert best_match({"title": "Hello (Piano Cover)", "artist": "Adele"},
                       [Track("online", "p", "Hello (Piano Cover)", "Adele", duration=280)]).ref == "p"   # asked for
     assert best_match({"title": "Fix You", "artist": "Coldplay"},
