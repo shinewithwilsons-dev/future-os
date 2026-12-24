@@ -15,7 +15,7 @@ from pathlib import Path
 
 from PySide6.QtCore import QEvent, QObject, QSize, Qt, QTimer, QUrl, Signal
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
-from PySide6.QtGui import (QAction, QColor, QFont, QIcon, QKeySequence, QLinearGradient, QPainter, QPainterPath,
+from PySide6.QtGui import (QAction, QColor, QDesktopServices, QFont, QIcon, QKeySequence, QLinearGradient, QPainter, QPainterPath,
                            QPixmap, QShortcut)
 from PySide6.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QComboBox, QDialog,
                                QDialogButtonBox, QFileDialog, QFrame, QGridLayout, QHBoxLayout,
@@ -25,8 +25,10 @@ from PySide6.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QComb
 
 from . import __version__
 from . import look as _look
+from .ai import IDEAS, PlaylistAI, match_local, nice_name, without_ai
 from .engine import BANDS, PRESETS, filter_chain, make_engine
 from .icons import icon, pixmap
+from .info import Info, facts, norm, same
 from .mpris import Mpris
 from .library import Library, downloads_dir, music_dir
 from .queue import ALL, ONE, OFF, Queue
@@ -53,6 +55,7 @@ QCheckBox {{ color: {TEXT}; }}
 QFrame#panel {{ background: {MAIN}; border-radius: 8px; }}
 QFrame#bar {{ background: {BASE}; }}
 QFrame#card {{ background: {ELEV}; border-radius: 8px; }}
+QFrame#about {{ background: {ELEV}; border-radius: 12px; }}
 QFrame#card:hover {{ background: {HOVER}; }}
 QScrollArea {{ background: transparent; border: none; }}
 QScrollArea > QWidget > QWidget {{ background: transparent; }}
@@ -180,6 +183,34 @@ def rounded(pix: QPixmap, size: int, radius: int = 8) -> QPixmap:
     return out
 
 
+def banner(pix: QPixmap, w: int, h: int, radius: int = 8, top_only: bool = True) -> QPixmap:
+    """A wide picture cropped to w×h (faces are usually near the top), with rounded top corners."""
+    if pix.isNull():
+        return pix
+    pix = pix.scaled(w, h, Qt.KeepAspectRatioByExpanding, Qt.SmoothTransformation)
+    pix = pix.copy((pix.width() - w) // 2, min((pix.height() - h) // 4, pix.height() - h), w, h)
+    out = QPixmap(w, h)
+    out.fill(Qt.transparent)
+    p = QPainter(out)
+    p.setRenderHint(QPainter.Antialiasing)
+    path = QPainterPath()
+    path.addRoundedRect(0, 0, w, h + (radius if top_only else 0), radius, radius)
+    p.setClipPath(path)
+    p.drawPixmap(0, 0, pix)
+    p.end()
+    return out
+
+
+def short_bio(text: str, limit: int) -> str:
+    """The bio cut at a sentence end before limit characters."""
+    text = " ".join((text or "").split())
+    if len(text) <= limit:
+        return text
+    cut = text[:limit]
+    end = max(cut.rfind(". "), cut.rfind("! "), cut.rfind("? "))
+    return cut[:end + 1] if end > limit // 3 else cut.rsplit(" ", 1)[0] + "…"
+
+
 def placeholder(size: int, kind: str = "music", colour: str = "#2a2f3a") -> QPixmap:
     pix = QPixmap(size, size)
     pix.fill(Qt.transparent)
@@ -205,6 +236,42 @@ class Art(QObject):
         self.dir = base / "future-music" / "art"
         self.dir.mkdir(parents=True, exist_ok=True)
         self.waiting: dict[str, list] = {}
+        # better covers found online: cover key -> {"art": url, "album", "year", "genre"} ({} = none found)
+        self.covers: dict[str, dict] = {}
+        self.finder = None          # fn(track) -> dict, run off the UI thread (Info.cover)
+        self.found = None           # fn(key, dict) on the UI thread, to save what was found
+        self.better = lambda: True  # prefer square album covers to video pictures for online songs
+        self.finding: dict[str, list] = {}
+
+    def album_of(self, t: Track) -> str:
+        ck = self.cover_key(t) if t.source == "online" else ""
+        return (self.covers.get(ck) or {}).get("album", "") if ck else ""
+
+    def cover_key(self, t: Track) -> str:
+        """Which songs can get a cover from online: your files without one, and online songs."""
+        if self.finder is None or not t.artist or t.source not in ("local", "online") or t.extra.get("folder"):
+            return ""
+        if t.source == "local":
+            return "c:" + norm(t.artist) + "|" + norm(t.album or t.title)
+        return "s:" + norm(t.artist) + "|" + norm(t.title) if self.better() else ""
+
+    def _find(self, t: Track, ck: str, calls: list) -> None:
+        if ck in self.finding:
+            self.finding[ck] += calls
+            return
+        self.finding[ck] = list(calls)
+
+        def done(res, err):
+            calls = self.finding.pop(ck, [])
+            if err is not None:            # offline: try again next time
+                return
+            self.covers[ck] = res or {}
+            if self.found:
+                self.found(ck, res or {})
+            if (res or {}).get("art"):
+                for s, c in calls:
+                    self.get(t, s, c, quiet=True)
+        self.jobs.run(self.finder, done, t)
 
     def _load(self, src: str) -> bytes | None:
         if not src:
@@ -222,16 +289,23 @@ class Art(QObject):
         f.write_bytes(data)
         return data
 
-    def get(self, t: Track, size: int, cb) -> None:
-        src = t.art
+    def get(self, t: Track, size: int, cb, quiet: bool = False) -> None:
+        ck = self.cover_key(t)
+        better = (self.covers.get(ck) or {}).get("art", "") if ck else ""
+        src = better or t.art
         if src in self.mem:
             cb(rounded(self.mem[src], size))
+            if ck and ck not in self.covers and t.source == "online":
+                self._find(t, ck, [(size, cb)])
             return
         kind = {"radio": "radio", "podcast": "podcast", "archive": "album"}.get(t.source, "music")
         if t.extra.get("folder") and t.source == "online":
             kind = "album"
-        cb(placeholder(size, kind))
+        if not quiet:
+            cb(placeholder(size, kind))
         if not src:
+            if ck and ck not in self.covers:
+                self._find(t, ck, [(size, cb)])
             return
         if src in self.waiting:
             self.waiting[src].append((size, cb))
@@ -244,6 +318,8 @@ class Art(QObject):
                 pix.loadFromData(data)
             calls = self.waiting.pop(src, [])
             if pix.isNull():
+                if ck and ck not in self.covers and not better:
+                    self._find(t, ck, calls)       # a file with no picture inside: look for its cover
                 return
             self.mem[src] = pix
             for s, c in calls:
@@ -251,6 +327,8 @@ class Art(QObject):
                     c(rounded(pix, s))
                 except RuntimeError:        # the widget went away meanwhile
                     pass
+            if ck and ck not in self.covers and t.source == "online":
+                self._find(t, ck, calls)           # swap the video picture for the album cover when found
         self.jobs.run(self._load, done, src)
 
 
@@ -603,6 +681,119 @@ class MiniPlayer(QWidget):
             self.cover.setPixmap(placeholder(72))
 
 
+class AIDialog(QDialog):
+    """“Make a playlist with AI”: say what you want, choose how many songs, and the built-in AI picks them."""
+
+    def __init__(self, win: "MusicWindow", into: int | None = None, prompt: str = "") -> None:
+        super().__init__(win)
+        self.win, self.into = win, into
+        self.setWindowTitle("Add songs with AI" if into else "Make a playlist with AI")
+        self.setMinimumWidth(660)
+        self.setStyleSheet(f"QDialog {{ background: {MAIN}; }}")
+        v = QVBoxLayout(self)
+        v.setContentsMargins(26, 24, 26, 22)
+        v.setSpacing(14)
+        head = QHBoxLayout()
+        orb = QLabel()
+        orb.setPixmap(pixmap("orb", ACCENT, 34, 2.0))
+        head.addWidget(orb)
+        title = QLabel(self.windowTitle())
+        title.setStyleSheet("font-size: 22px; font-weight: 800;")
+        head.addWidget(title, 1)
+        v.addLayout(head)
+        v.addWidget(QLabel("Describe what you want to hear. A mood, a moment, an era or a few artists all work.",
+                           objectName="dim", wordWrap=True))
+        self.text = QLineEdit(prompt)
+        self.text.setObjectName("bigsearch")
+        self.text.setPlaceholderText("Upbeat songs for a road trip")
+        self.text.setMinimumHeight(46)
+        self.text.returnPressed.connect(self.make)
+        v.addWidget(self.text)
+        ideas = QGridLayout()
+        ideas.setSpacing(8)
+        for i, idea in enumerate(IDEAS):
+            c = QPushButton(idea, objectName="chip")
+            c.setMinimumHeight(32)
+            c.setCursor(Qt.PointingHandCursor)
+            c.clicked.connect(lambda _=False, t=idea: (self.text.setText(t), self.text.setFocus()))
+            ideas.addWidget(c, i // 3, i % 3)
+        v.addLayout(ideas)
+        row = QHBoxLayout()
+        row.addWidget(QLabel("Songs"))
+        self.count = QComboBox()
+        for n in (10, 20, 30, 50):
+            self.count.addItem(str(n), n)
+        self.count.setCurrentIndex(1)
+        row.addWidget(self.count)
+        row.addSpacing(16)
+        self.mine = QCheckBox("Let my liked and most played songs guide it")
+        self.mine.setChecked(True)
+        row.addWidget(self.mine)
+        row.addStretch()
+        v.addLayout(row)
+        self.status = QLabel("Checking the built-in AI…", objectName="dim", wordWrap=True)
+        v.addWidget(self.status)
+        btns = QHBoxLayout()
+        btns.addStretch()
+        cancel = QPushButton("Cancel", objectName="outline")
+        cancel.clicked.connect(self.reject)
+        btns.addWidget(cancel)
+        self.go_btn = QPushButton("Add songs" if into else "Make playlist", objectName="pill")
+        self.go_btn.setDefault(True)
+        self.go_btn.clicked.connect(self.make)
+        btns.addWidget(self.go_btn)
+        v.addLayout(btns)
+        win.jobs.run(win.ai.model, self._model)
+        win.progress_text.connect(self._progress)
+
+    def _model(self, model, err) -> None:
+        try:
+            if model:
+                self.status.setText(f"Uses the offline AI on this PC ({model}). Nothing you type leaves the PC; "
+                                    "only the song searches go online.")
+            else:
+                self.status.setText("The offline AI is off or not installed, so songs are picked from your music "
+                                    "and a search instead. Turn it on in Control Centre › Overview › Assistant.")
+        except RuntimeError:
+            pass
+
+    def _progress(self, text: str) -> None:
+        try:
+            if not self.go_btn.isEnabled():
+                self.status.setText(text)
+        except RuntimeError:
+            pass
+
+    def make(self) -> None:
+        prompt = self.text.text().strip() or self.text.placeholderText()
+        started = self.win.make_ai_playlist(prompt, self.count.currentData(), self.mine.isChecked(), self.into,
+                                            done_cb=self._done)
+        if not started:
+            self.status.setText("A playlist is already being made. Give it a moment.")
+            return
+        self.go_btn.setEnabled(False)
+        self.text.setEnabled(False)
+        self.status.setText("Thinking… this takes a few seconds, longer on a PC with little memory.")
+
+    def _done(self, pid, name, tracks, used) -> None:
+        try:
+            if pid:
+                self.accept()
+            else:
+                self.go_btn.setEnabled(True)
+                self.text.setEnabled(True)
+                self.status.setText("No songs found for that. Try different words.")
+        except RuntimeError:
+            pass
+
+    def done(self, r) -> None:
+        try:
+            self.win.progress_text.disconnect(self._progress)
+        except (RuntimeError, TypeError):
+            pass
+        super().done(r)
+
+
 class FullView(QWidget):
     """Full-screen player: the cover large on a colour taken from it, the song, lyrics if there are any,
     and the controls. Esc or the button in the corner goes back."""
@@ -767,14 +958,16 @@ SHORTCUTS = [("Play or pause", "Space"), ("Next song", "Ctrl+Right"), ("Previous
              ("Like the song playing", "Alt+Shift+B"), ("Search", "Ctrl+L or Ctrl+K"), ("Go back", "Alt+Left"),
              ("Go forward", "Alt+Right"), ("Home", "Alt+Shift+H"), ("Lyrics", "Alt+Shift+J"),
              ("Queue", "Alt+Shift+Q"), ("Now playing panel", "Alt+Shift+R"), ("Fold Your Library away", "Alt+Shift+L"),
-             ("New playlist", "Ctrl+N"), ("Full screen player", "F11"), ("Mini player", "Ctrl+M"),
+             ("New playlist", "Ctrl+N"), ("Make a playlist with AI", "Ctrl+Shift+N"), ("Full screen player", "F11"), ("Mini player", "Ctrl+M"),
              ("Stop after this song", "Ctrl+Shift+S"), ("These shortcuts", "Ctrl+/")]
 
 
 class MusicWindow(QMainWindow):
+    progress_text = Signal(str)      # from background work, shown in the toast
     def __init__(self, library: Library | None = None, online: Online | None = None, radio: Radio | None = None,
                  lyrics: Lyrics | None = None, folders: list[Path] | None = None, archive: Archive | None = None,
-                 podcasts: Podcasts | None = None, engines: tuple | None = None, mpris: bool = True, serve: bool = False) -> None:
+                 podcasts: Podcasts | None = None, engines: tuple | None = None, mpris: bool = True, serve: bool = False,
+                 info: Info | None = None, ai: PlaylistAI | None = None) -> None:
         super().__init__()
         self.setWindowTitle(APP)
         self.setWindowIcon(QIcon.fromTheme("future-music", QIcon.fromTheme("multimedia-audio-player")))
@@ -797,6 +990,14 @@ class MusicWindow(QMainWindow):
         self.folders = folders or [Path(p) for p in self.lib.get("folders", [str(music_dir())])]
         self.jobs = Jobs(self)
         self.art = Art(self.jobs, self)
+        self.info = info                 # artist pictures, bios and covers from online (None: off)
+        self.ai = ai or PlaylistAI()     # the offline AI that makes playlists
+        self.artist_info: dict[str, dict] = {}
+        self._artist_waiting: dict[str, list] = {}
+        self.ai_busy = False
+        self.art.covers = {k[6:]: v for k, v in self.lib.infos("cover:", 90).items()}
+        self.art.found = lambda k, d: self.lib.set_info("cover:" + k, d)
+        self._apply_info()
         self.queue = Queue()
         self.player = Player(self.online, self.lib, self.jobs, self, youtube=self.youtube_on, engines=engines)
         self.radio_busy = False
@@ -810,6 +1011,7 @@ class MusicWindow(QMainWindow):
         self.server = None
         self.mpris = Mpris(self)
         self.mpris.command.connect(self._remote)
+        self.progress_text.connect(lambda text: self.toast.show_text(text, 6000))
         self.local: list[Track] = []
         self.lyric_lines: list[tuple[float, str]] = []
         self.lyric_at = -1
@@ -939,6 +1141,7 @@ class MusicWindow(QMainWindow):
         self.lib_add = tool("plus", "Create a playlist or open one")
         add_menu = QMenu(self)
         add_menu.addAction(icon("music", TEXT), "New playlist", lambda: self.new_playlist())
+        add_menu.addAction(icon("orb", TEXT), "Make a playlist with AI…", lambda: self.ai_dialog())
         add_menu.addAction(icon("import", TEXT), "Open a playlist file (.m3u)…", lambda: self.open_m3u())
         add_menu.addAction(icon("link", TEXT), "Import a playlist link…", lambda: self.import_playlist())
         self.lib_add.setMenu(add_menu)
@@ -1024,16 +1227,33 @@ class MusicWindow(QMainWindow):
         # about the artist
         self.npv_artist_card = QFrame(objectName="card")
         a = QVBoxLayout(self.npv_artist_card)
-        a.setContentsMargins(16, 14, 16, 16)
-        a.addWidget(QLabel("About the artist", styleSheet="font-weight: 700; font-size: 15px;"))
+        a.setContentsMargins(0, 0, 0, 16)
+        a.setSpacing(8)
+        self.npv_artist_pic = QLabel()
+        self.npv_artist_pic.setFixedSize(306, 180)
+        self.npv_artist_pic.hide()
+        a.addWidget(self.npv_artist_pic)
+        self.npv_about_head = QLabel("About the artist", styleSheet="font-weight: 700; font-size: 15px;")
+        a.addWidget(self.npv_about_head)
         self.npv_artist_name = Elided("")
         self.npv_artist_name.setStyleSheet("font-weight: 700; font-size: 18px;")
         a.addWidget(self.npv_artist_name)
+        self.npv_artist_facts = QLabel("", objectName="dim")
+        self.npv_artist_facts.setWordWrap(True)
+        self.npv_artist_facts.hide()
+        a.addWidget(self.npv_artist_facts)
+        self.npv_artist_bio = QLabel("", objectName="dim")
+        self.npv_artist_bio.setWordWrap(True)
+        self.npv_artist_bio.hide()
+        a.addWidget(self.npv_artist_bio)
+        for wdg in (self.npv_about_head, self.npv_artist_name, self.npv_artist_facts, self.npv_artist_bio):
+            wdg.setContentsMargins(16, 0, 16, 0)
         ar = QHBoxLayout()
         go_artist = QPushButton("Go to artist", objectName="pill")
         go_artist.clicked.connect(lambda: self.player.track and self.open_artist(self.player.track.artist))
         self.npv_follow = QPushButton("Follow", objectName="pill")
         self.npv_follow.clicked.connect(lambda: self.player.track and self.follow_artist(self.player.track.artist))
+        ar.setContentsMargins(16, 0, 16, 0)
         ar.addWidget(go_artist)
         ar.addWidget(self.npv_follow)
         ar.addStretch()
@@ -1286,6 +1506,11 @@ class MusicWindow(QMainWindow):
             self.home_chips[key] = c
         self.home_chips["all"].setChecked(True)
         chips.addStretch()
+        self.home_ai = QPushButton("  Make a playlist with AI", objectName="outline")
+        self.home_ai.setIcon(icon("orb", TEXT))
+        self.home_ai.setToolTip("Describe what you want to hear and the built-in AI picks the songs (Ctrl+Shift+N)")
+        self.home_ai.clicked.connect(lambda: self.ai_dialog())
+        chips.addWidget(self.home_ai)
         v.addLayout(chips)
         v.addSpacing(6)
         self.tiles = TileGrid()
@@ -1506,6 +1731,35 @@ class MusicWindow(QMainWindow):
                 self.artist_albums.open_item.connect(self.open_item)
                 self.artist_albums.play_from.connect(self.play_list)
                 v.addWidget(self.artist_albums)
+                self.artist_about_label = QLabel("About", objectName="h2")
+                v.addWidget(self.artist_about_label)
+                self.artist_about = QFrame(objectName="about")
+                ab = QHBoxLayout(self.artist_about)
+                ab.setContentsMargins(0, 0, 24, 0)
+                ab.setSpacing(24)
+                self.about_pic = QLabel()
+                self.about_pic.setFixedSize(300, 300)
+                ab.addWidget(self.about_pic, 0, Qt.AlignTop)
+                abt = QVBoxLayout()
+                abt.setContentsMargins(0, 22, 0, 22)
+                abt.setSpacing(10)
+                self.about_facts = QLabel("")
+                self.about_facts.setWordWrap(True)
+                self.about_facts.setStyleSheet("font-size: 15px; font-weight: 700;")
+                abt.addWidget(self.about_facts)
+                self.about_bio = QLabel("")
+                self.about_bio.setWordWrap(True)
+                self.about_bio.setStyleSheet(f"font-size: 15px; color: {DIM}; line-height: 140%;")
+                abt.addWidget(self.about_bio)
+                self.about_link = QPushButton("Read more on Wikipedia", objectName="link")
+                self.about_link.clicked.connect(lambda: self.about_link.property("url") and QDesktopServices.openUrl(
+                    QUrl(self.about_link.property("url"))))
+                abt.addWidget(self.about_link, 0, Qt.AlignLeft)
+                abt.addStretch()
+                ab.addLayout(abt, 1)
+                v.addWidget(self.artist_about)
+                self.artist_about_label.hide()
+                self.artist_about.hide()
             v.addStretch()
             head.play.clicked.connect(lambda _=False, s=sa: self._play_page(s))
             sa.list, sa.info = lst, info
@@ -1564,7 +1818,8 @@ class MusicWindow(QMainWindow):
                         ("Alt+Shift+J", self.toggle_lyrics), ("Alt+Shift+Q", lambda: self.queue_btn.toggle()),
                         ("Alt+Shift+R", lambda: self.now_btn.toggle()),
                         ("Alt+Shift+L", lambda: self.fold_library(self.lib_panel.width() > 120)),
-                        ("Ctrl+N", lambda: self.new_playlist()), ("F11", self.toggle_full), ("Escape", self.leave_full),
+                        ("Ctrl+N", lambda: self.new_playlist()),
+                        ("Ctrl+Shift+N", lambda: self.ai_dialog()), ("F11", self.toggle_full), ("Escape", self.leave_full),
                         ("Ctrl+/", self.show_shortcuts), ("Ctrl+?", self.show_shortcuts)]:
             QShortcut(QKeySequence(seq), self, fn)
         self.menuBar().hide()
@@ -1589,6 +1844,21 @@ class MusicWindow(QMainWindow):
         m.addAction(self.auto_action)
         a = QAction("Sound…", self)
         a.triggered.connect(self.sound_dialog)
+        m.addAction(a)
+        pics = m.addMenu(icon("artist", TEXT), "Pictures and info")
+        self.info_action = QAction("Get artist pictures, covers and info online", self, checkable=True)
+        self.info_action.setChecked(self.info_on())
+        self.info_action.setEnabled(self.info is not None)
+        self.info_action.toggled.connect(lambda on: (self.lib.set("online_info", on), self._apply_info()))
+        pics.addAction(self.info_action)
+        self.covers_action = QAction("Use album covers instead of video pictures", self, checkable=True)
+        self.covers_action.setChecked(bool(self.lib.get("better_covers", True)))
+        self.covers_action.toggled.connect(lambda on: (self.lib.set("better_covers", on), self._apply_info()))
+        pics.addAction(self.covers_action)
+        pics.addSeparator()
+        pics.addAction("Find pictures and info for all my music now", self.import_all_info)
+        a = QAction(icon("orb", TEXT), "Make a playlist with AI…", self)
+        a.triggered.connect(lambda: self.ai_dialog())
         m.addAction(a)
         a = QAction(icon("import", TEXT), "Open a playlist file (.m3u)…", self)
         a.triggered.connect(lambda: self.open_m3u())
@@ -1919,7 +2189,8 @@ class MusicWindow(QMainWindow):
         for t in self.lib.most_played(80):
             if t.artist and t.artist not in seen and t.source in ("online", "local", "archive"):
                 seen.add(t.artist)
-                artists.append(Track("artist", t.artist, t.artist, "", "", 0, t.art, {"folder": True, "sub": "Artist"}))
+                artists.append(Track("artist", t.artist, t.artist, "", "", 0, self.artist_picture(t.artist, t.art),
+                                     {"folder": True, "sub": "Artist"}))
         self.shelves["artists"][1].set_tracks(artists[:10], subtitle=lambda t: "Artist")
         shows = self.followed()
         self.shelves["shows"][1].set_tracks(shows)
@@ -2069,6 +2340,7 @@ class MusicWindow(QMainWindow):
         if self.page_key.startswith("pl:"):
             pid = int(self.page_key[3:])
             m.addSeparator()
+            m.addAction(icon("orb", TEXT), "Add songs with AI…", lambda: self.ai_dialog(pid, "More songs like these"))
             m.addAction("Rename…", lambda: self._rename(pid))
             m.addAction("Delete playlist", lambda: self._delete(pid))
         if not m.isEmpty():
@@ -2511,6 +2783,12 @@ class MusicWindow(QMainWindow):
         self.npv_artist.set_clickable(link)
         self.npv_artist_card.setVisible(link)
         self.npv_artist_name.setText(t.artist)
+        self.npv_artist_pic.hide()
+        self.npv_artist_facts.hide()
+        self.npv_artist_bio.hide()
+        self.npv_about_head.setContentsMargins(16, 14, 16, 0)
+        if link:
+            self.artist_details(t.artist, lambda inf, key=t.key: self._npv_artist(key, inf))
         self.npv_like.setIcon(icon("heart-filled" if liked else "heart", ACCENT if liked else DIM, TEXT))
         self.art.get(t, 306, self.npv_cover.setPixmap)
         self._show_artist_follow()
@@ -2710,8 +2988,16 @@ class MusicWindow(QMainWindow):
         local_albums = list(albums.values())
         plays = {t.key: i for i, t in enumerate(self.lib.most_played(300))}
         pic = next((t for t in mine + self.lib.most_played(200) if t.artist == name and t.art), None)
+        self.artist_photo = False
+
+        def song_cover(pix):
+            if self.artist_name == name and not self.artist_photo:
+                w.header.set_cover(pix)
         if pic is not None:
-            self.art.get(pic, 196, lambda pix: self.artist_name == name and w.header.set_cover(pix))
+            self.art.get(pic, 196, song_cover)
+        self.artist_about_label.hide()
+        self.artist_about.hide()
+        self.artist_details(name, lambda inf: self._show_artist_info(name, inf))
 
         yt = self.youtube_on()           # read here: the library can only be used on this thread
 
@@ -2743,9 +3029,276 @@ class MusicWindow(QMainWindow):
             self.artist_albums_label.setVisible(bool(al))
             w.info.setText("" if songs or al else (friendly(err) if err else f"Nothing found for {name}."))
             if pic is None and songs:
-                self.art.get(songs[0], 196, lambda pix: self.artist_name == name and w.header.set_cover(pix))
+                self.art.get(songs[0], 196, song_cover)
             self._mark_playing()
         self.jobs.run(find, done, name)
+
+    # ------------------------------------------------------------ artist pictures, bios and covers
+    def info_on(self) -> bool:
+        return self.info is not None and bool(self.lib.get("online_info", True))
+
+    def _apply_info(self) -> None:
+        on = self.info_on()
+        info = self.info
+        self.art.finder = (lambda t: info.cover(t.artist, t.album if t.source == "local" else "",
+                                                 "" if t.source == "local" and t.album else t.title)) if on else None
+        better = bool(self.lib.get("better_covers", True))
+        self.art.better = lambda: better
+
+    def artist_details(self, name: str, cb) -> None:
+        """cb(info) on the UI thread with the artist's photo, bio and facts. Asked online once, then kept."""
+        if not name or not self.info_on():
+            return
+        k = "artist:" + norm(name)
+        if k in self.artist_info:
+            cb(self.artist_info[k])
+            return
+        saved = self.lib.info(k)
+        if saved is not None:
+            self.artist_info[k] = saved
+            cb(saved)
+            return
+        waiting = self._artist_waiting.setdefault(k, [])
+        waiting.append(cb)
+        if len(waiting) > 1:
+            return
+
+        def done(res, err):
+            cbs = self._artist_waiting.pop(k, [])
+            if err is not None:            # offline: ask again next time
+                return
+            self._keep_artist(name, res or {})
+            for c in cbs:
+                try:
+                    c(res or {})
+                except RuntimeError:
+                    pass
+        self.jobs.run(self.info.artist, done, name)
+
+    def _keep_artist(self, name: str, inf: dict) -> None:
+        k = "artist:" + norm(name)
+        self.artist_info[k] = inf
+        self.lib.set_info(k, inf)
+        if inf.get("picture"):                       # followed artists in Your Library get the photo too
+            arts = self.followed_artists()
+            changed = False
+            for a in arts:
+                if a.get("name") == name and a.get("art") != inf["picture"]:
+                    a["art"] = inf["picture"]
+                    changed = True
+            if changed:
+                self.lib.set("artists", arts)
+                self.refresh_playlists()
+
+    def artist_picture(self, name: str, fallback: str = "") -> str:
+        inf = self.artist_info.get("artist:" + norm(name))
+        if inf is None and self.info_on():
+            inf = self.lib.info("artist:" + norm(name))
+        return (inf or {}).get("picture") or fallback
+
+    def _show_artist_info(self, name: str, inf: dict) -> None:
+        if self.artist_name != name or not inf:
+            return
+        w = self.pages["artist"]
+        if inf.get("picture"):
+            def photo(pix):
+                if self.artist_name == name:
+                    self.artist_photo = True
+                    w.header.set_cover(pix)
+            self.art.get(Track("artist", name, name, "", "", 0, inf["picture"]), 196, photo)
+            self.art.get(Track("artist", name, name, "", "", 0, inf["picture"]), 300,
+                         lambda pix: self.artist_name == name and self.about_pic.setPixmap(banner(pix, 300, 300, 12, False)))
+        if inf.get("fans"):
+            from .info import short_number
+            w.header.kind.setText(f"Artist • {short_number(inf['fans'])} fans")
+        self.about_facts.setText(facts(inf) or inf.get("description", "").capitalize())
+        self.about_bio.setText(short_bio(inf.get("bio", ""), 700))
+        self.about_link.setProperty("url", inf.get("link", ""))
+        self.about_link.setVisible(bool(inf.get("link")))
+        self.about_pic.setVisible(bool(inf.get("picture")))
+        show = bool(inf.get("bio") or facts(inf))
+        self.artist_about_label.setVisible(show)
+        self.artist_about.setVisible(show)
+
+    def _npv_artist(self, key: str, inf: dict) -> None:
+        t = self.player.track
+        if not t or t.key != key or not inf:
+            return
+        if inf.get("picture"):
+            def photo(pix):
+                if self.player.track and self.player.track.key == key:
+                    self.npv_artist_pic.setPixmap(banner(pix, 306, 180))
+                    self.npv_artist_pic.show()
+                    self.npv_about_head.setContentsMargins(16, 6, 16, 0)
+            self.art.get(Track("artist", t.artist, t.artist, "", "", 0, inf["picture"]), 306, photo)
+        f = facts(inf)
+        self.npv_artist_facts.setText(f)
+        self.npv_artist_facts.setVisible(bool(f))
+        self.npv_artist_bio.setText(short_bio(inf.get("bio", ""), 230))
+        self.npv_artist_bio.setVisible(bool(inf.get("bio")))
+
+    def import_all_info(self) -> None:
+        """Look up photos and bios for every artist you have, and covers for your files that have none."""
+        if not self.info_on():
+            self._status("Turn on “Get artist pictures, covers and info online” first (⋯ › Pictures and info).")
+            return
+        names: list[str] = []
+        for t in self.local + self.lib.liked() + self.lib.most_played(300):
+            if t.artist and t.artist not in names and t.source in ("local", "online", "archive"):
+                names.append(t.artist)
+        names += [a["name"] for a in self.followed_artists() if a.get("name") not in names]
+        todo = [n for n in names if self.lib.info("artist:" + norm(n)) is None][:300]
+        albums: dict[str, Track] = {}
+        for t in self.local:
+            ck = self.art.cover_key(t)
+            if ck and ck not in self.art.covers and ck not in albums:
+                albums[ck] = t
+        total = len(todo) + len(albums)
+        if not total:
+            self._status("Your artists and covers are all up to date.")
+            return
+        self._status(f"Finding pictures and info for {total} artists and albums…")
+        info, say = self.info, self.progress_text.emit
+
+        def work():
+            got_a, got_c, n = {}, {}, 0
+            for name in todo:
+                n += 1
+                try:
+                    got_a[name] = info.artist(name)
+                except Exception:
+                    pass
+                if n % 10 == 0:
+                    say(f"Finding pictures and info… {n} of {total}")
+            for ck, t in albums.items():
+                n += 1
+                if cover_bytes(t.ref):
+                    got_c[ck] = {"inside": True}          # the file has its own picture: leave it
+                    continue
+                try:
+                    got_c[ck] = self.art.finder(t) if self.art.finder else {}
+                except Exception:
+                    pass
+                if n % 10 == 0:
+                    say(f"Finding pictures and info… {n} of {total}")
+            return got_a, got_c
+
+        def done(res, err):
+            if err is not None or not res:
+                self._status(friendly(err) if err else "Couldn't look anything up.")
+                return
+            got_a, got_c = res
+            for name, inf in got_a.items():
+                self._keep_artist(name, inf)
+            for ck, d in got_c.items():
+                self.art.covers[ck] = d
+                self.lib.set_info("cover:" + ck, d)
+            pics = sum(1 for d in got_a.values() if d.get("picture"))
+            covers = sum(1 for d in got_c.values() if d.get("art"))
+            self._status(f"Done: {pics} artist photo{'s' if pics != 1 else ''} and "
+                         f"{covers} new cover{'s' if covers != 1 else ''}.")
+            self.refresh_playlists()
+            if self.page_key == "home":
+                self._fill_home()
+            for lst in self.findChildren(TrackList):
+                lst.viewport().update()
+        self.jobs.run(work, done)
+
+    # ------------------------------------------------------------ playlists made by the AI
+    def ai_dialog(self, into: int | None = None, prompt: str = "") -> None:
+        d = AIDialog(self, into, prompt)
+        d.open()
+        self.ai_box = d
+
+    def make_ai_playlist(self, prompt: str, count: int = 20, use_mine: bool = True, into: int | None = None,
+                         done_cb=None) -> bool:
+        """Ask the offline AI for songs, find them, then save them as a new playlist (or add them to into).
+        done_cb(pid, name, tracks, used_ai) runs when finished. False if one is already being made."""
+        prompt = prompt.strip()
+        if not prompt or self.ai_busy:
+            return False
+        self.ai_busy = True
+        seen: set[str] = set()
+        pool: list[Track] = []
+        for t in self.local + self.lib.liked() + self.lib.most_played(300):
+            if t.key not in seen and t.source in ("local", "online", "archive"):
+                seen.add(t.key)
+                pool.append(t)
+        taste = (self.lib.playlist(into) if into else []) or (self.lib.liked() + self.lib.most_played(30))
+        taste = taste if use_mine or into else []
+        yt = self.youtube_on()
+        online, ai, say = self.online, self.ai, self.progress_text.emit
+        for t in pool:                                   # genres we know, so the fallback can match "rock"
+            inf = self.artist_info.get("artist:" + norm(t.artist))
+            if inf and inf.get("genres"):
+                t.extra = dict(t.extra, genres=inf["genres"])
+        have = {t.key for t in self.lib.playlist(into)} if into else set()
+
+        def find(song):
+            t = match_local(song, pool)
+            if t is not None or not yt:
+                return t
+            try:
+                hits = online.search(f"{song.get('artist', '')} {song['title']}".strip(), limit=5)
+            except Exception:
+                return None
+            return next((h for h in hits if same(h.title, song["title"])), hits[0] if hits else None)
+
+        def work():
+            model = ai.model()
+            name, songs = nice_name(prompt), []
+            if model:
+                say("Asking the AI for songs…")
+                try:
+                    name, songs = ai.suggest(prompt, count, taste, model)
+                except Exception:
+                    model = None
+            out, keys = [], set(have)
+            if songs:
+                say(f"Finding {len(songs)} songs…")
+                with ThreadPoolExecutor(max_workers=4) as ex:
+                    for t in ex.map(find, songs):
+                        if t is not None and t.key not in keys:
+                            keys.add(t.key)
+                            out.append(t)
+            if len(out) < count:                         # top up from your music, then a search
+                for t in without_ai(prompt, count - len(out), pool):
+                    if t.key not in keys:
+                        keys.add(t.key)
+                        out.append(t)
+            if len(out) < count // 2 and yt:
+                try:
+                    for t in online.search(prompt, limit=count):
+                        if t.key not in keys and len(out) < count:
+                            keys.add(t.key)
+                            out.append(t)
+                except Exception:
+                    pass
+            return name, out, bool(model and songs)
+
+        def done(res, err):
+            self.ai_busy = False
+            if err is not None or not res or not res[1]:
+                msg = friendly(err) if err else "Couldn't find songs for that. Try different words."
+                self._status(msg)
+                if done_cb:
+                    done_cb(None, "", [], False)
+                return
+            name, tracks, used = res
+            if into:
+                self.lib.add(into, tracks)
+                pid = into
+                self._status(f"Added {len(tracks)} songs to “{self.lib.playlist_name(into)}”.")
+            else:
+                pid = self.lib.new_playlist(name, tracks)
+                self._status(f"Made “{name}” with {len(tracks)} songs" +
+                             (" using the built-in AI." if used else " from your music and search."))
+            self.refresh_playlists()
+            self.go(f"pl:{pid}")
+            if done_cb:
+                done_cb(pid, name, tracks, used)
+        self.jobs.run(work, done)
+        return True
 
     def followed_artists(self) -> list[dict]:
         return list(self.lib.get("artists", []) or [])
@@ -2758,7 +3311,8 @@ class MusicWindow(QMainWindow):
             arts = [a for a in arts if a.get("name") != name]
             self._status(f"Stopped following {name}.")
         else:
-            pic = next((t.art for t in self.lib.most_played(200) + self.local if t.artist == name and t.art), "")
+            pic = self.artist_picture(name) or \
+                next((t.art for t in self.lib.most_played(200) + self.local if t.artist == name and t.art), "")
             if not pic and self.page_key == "artist" and self.pages["artist"].list.tracks:
                 pic = self.pages["artist"].list.tracks[0].art
             arts.append({"name": name, "art": pic})
@@ -3326,6 +3880,13 @@ class MusicWindow(QMainWindow):
             return {"ok": True, "say": ""}
         if cmd == "play":
             return self.play_query(str(msg.get("query") or ""))
+        if cmd == "playlist":
+            q = str(msg.get("query") or "").strip()
+            if not q:
+                return {"ok": False, "say": "What should the playlist be?"}
+            if not self.make_ai_playlist(q, done_cb=lambda pid, *_: pid and self.raise_()):
+                return {"ok": True, "say": "I'm already making a playlist. Give me a moment."}
+            return {"ok": True, "say": f"Making a playlist of {q}. It'll open in Future Music when it's ready."}
         return {"ok": False, "say": "Future Music didn't understand that."}
 
     def play_query(self, q: str) -> dict:
@@ -3511,6 +4072,8 @@ def main() -> None:
         msg = {"cmd": "play", "query": " ".join(argv[i + 1:])}
     elif "--command" in argv and argv.index("--command") + 1 < len(argv):   # pause, next, now, mini…
         msg = {"cmd": argv[argv.index("--command") + 1]}
+    elif "--playlist" in argv:                        # future-music --playlist "songs for a road trip"
+        msg = {"cmd": "playlist", "query": " ".join(argv[argv.index("--playlist") + 1:])}
     files = [str(Path(a).resolve()) for a in argv if not a.startswith("-") and Path(a).is_file()]
     if files and msg is None:
         msg = {"cmd": "files", "files": files}
@@ -3519,11 +4082,11 @@ def main() -> None:
         if reply.get("say") and msg and msg.get("cmd") in ("now", "play"):
             print(reply["say"])
         sys.exit(0)
-    if msg and msg.get("cmd") not in ("play", "files", "mini", None):
+    if msg and msg.get("cmd") not in ("play", "playlist", "files", "mini", None):
         print("Future Music isn't running.")
         sys.exit(1)
     _look.apply(app, ACCENT, True)
-    w = MusicWindow(serve=True)
+    w = MusicWindow(serve=True, info=Info())
     w.show()
     if msg:
         QTimer.singleShot(300, lambda: w.command(msg))

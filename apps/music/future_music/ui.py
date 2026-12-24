@@ -828,7 +828,8 @@ class TrackList(QTreeWidget):
         self.tracks = list(tracks)
         for i, t in enumerate(self.tracks):
             folder = t.extra.get("folder")
-            album = t.album or WHERE.get(t.source, "")
+            found = getattr(self.art, "album_of", lambda _t: "")(t)    # the album, when found online
+            album = t.album or found or WHERE.get(t.source, "")
             if folder:
                 album = {"archive": "Album · Free music", "podcast": "Podcast", "online": "Playlist"}.get(t.source, "Album")
             it = QTreeWidgetItem(["›" if folder else str(i + 1), t.title, album,

@@ -356,6 +356,8 @@ def test_music_commands_parse():
     assert parse("What's playing?") == {"cmd": "now"} and parse("what song is this") == {"cmd": "now"}
     assert parse("play a game of chess with me") is None
     assert parse("why is my PC slow?") is None
+    assert parse("Make me a playlist of 90s rock") == {"cmd": "playlist", "query": "90s rock"}
+    assert parse("create a playlist for a road trip.") == {"cmd": "playlist", "query": "a road trip"}
 
 
 def test_music_commands_reach_future_music(home, goose, tmp_path, monkeypatch):

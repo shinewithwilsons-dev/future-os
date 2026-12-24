@@ -39,6 +39,7 @@ CREATE TABLE IF NOT EXISTS items (playlist INTEGER NOT NULL, pos INTEGER NOT NUL
 CREATE TABLE IF NOT EXISTS history (at REAL NOT NULL, key TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS downloads (key TEXT PRIMARY KEY, path TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS settings (name TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS info (key TEXT PRIMARY KEY, data TEXT NOT NULL, at REAL NOT NULL);
 """
 
 
@@ -214,6 +215,23 @@ class Library:
     def set(self, name: str, value) -> None:
         self.db.execute("INSERT OR REPLACE INTO settings VALUES (?, ?)", (name, json.dumps(value)))
         self.db.commit()
+
+    # pictures and information found online (artist photos, bios, covers), kept so each is asked once
+    def info(self, key: str, max_days: float = 30) -> dict | None:
+        """The saved answer for key, or None if there isn't one or it's older than max_days."""
+        row = self.db.execute("SELECT data, at FROM info WHERE key=?", (key,)).fetchone()
+        if not row or time.time() - row[1] > max_days * 86400:
+            return None
+        return json.loads(row[0])
+
+    def set_info(self, key: str, data: dict) -> None:
+        self.db.execute("INSERT OR REPLACE INTO info VALUES (?, ?, ?)", (key, json.dumps(data), time.time()))
+        self.db.commit()
+
+    def infos(self, prefix: str, max_days: float = 30) -> dict[str, dict]:
+        rows = self.db.execute("SELECT key, data FROM info WHERE key LIKE ? AND at > ?",
+                               (prefix.replace("%", "") + "%", time.time() - max_days * 86400))
+        return {k: json.loads(d) for k, d in rows}
 
     def close(self) -> None:
         self.db.commit()

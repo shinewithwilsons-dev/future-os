@@ -32,9 +32,16 @@ def socket_path() -> str:
     return os.path.join(run, "future-music.sock")
 
 
+_PLAYLIST = re.compile(r"^(?:please\s+|can you\s+|could you\s+)?(?:make|create|build|put together)\s+(?:me\s+)?"
+                       r"(?:a\s+)?(?:new\s+)?playlist\s+(?:of|for|with|called)\s+(?P<q>.+?)[.!?]*$", re.I)
+
+
 def parse(text: str) -> dict | None:
     """The music request in what was typed, or None if it isn't one."""
     t = " ".join(text.strip().split())
+    m = _PLAYLIST.match(t)
+    if m:
+        return {"cmd": "playlist", "query": m.group("q").strip()}
     for rx, cmd in _SIMPLE:
         if rx.match(t):
             return {"cmd": cmd}
@@ -78,10 +85,14 @@ def handle(text: str) -> str | None:
     reply = send(msg)
     if reply is not None:
         return reply.get("say") or "Done."
-    if msg["cmd"] in ("play", "mini"):
+    if msg["cmd"] in ("play", "mini", "playlist"):
         if not shutil.which(APP):
             return "Future Music isn't installed on this PC."
-        args = [APP, "--play", msg["query"]] if msg["cmd"] == "play" else [APP, "--mini"]
+        args = [APP, f"--{msg['cmd']}", msg["query"]] if msg["cmd"] != "mini" else [APP, "--mini"]
+        if msg["cmd"] == "playlist":
+            subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                             start_new_session=True)
+            return f"Opening Future Music to make a playlist of {msg['query']}."
         subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                          start_new_session=True)
         return f"Opening Future Music to play {msg['query']}." if msg["cmd"] == "play" else "Opening Future Music."
