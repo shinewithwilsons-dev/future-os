@@ -4,6 +4,7 @@ control Future Music. Runs its own D-Bus connection (jeepney) on a background th
 `Mpris.handle()` holds all the logic and needs no D-Bus, so it can be tested on its own."""
 from __future__ import annotations
 
+import sys
 import threading
 
 from PySide6.QtCore import QObject, Signal
@@ -61,6 +62,7 @@ class Mpris(QObject):
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
         self.lock = threading.Lock()
+        self.send_lock = threading.Lock()
         self.state = {"status": "Stopped", "loop": "off", "shuffle": False, "volume": 0.8, "position": 0.0,
                       "meta": {}, "can_seek": False, "has_track": False}
         self.conn = None
@@ -167,14 +169,22 @@ class Mpris(QObject):
     def start(self) -> bool:
         """Connect to the session bus and start answering. False if there is no session bus or jeepney."""
         try:
-            from jeepney.io.threading import open_dbus_connection
+            # The blocking connection: the threading one in jeepney 0.9 has no send_and_get_reply (0.6.4 test).
+            # One thread receives; sends from either thread go through self.send_lock.
+            from jeepney.io.blocking import open_dbus_connection
             from jeepney.bus_messages import message_bus
             self.conn = open_dbus_connection(bus="SESSION")
             reply = self.conn.send_and_get_reply(message_bus.RequestName(BUS_NAME, 4), timeout=5)
             if reply.body[0] not in (1, 4):          # primary owner / already owner
                 name = f"{BUS_NAME}.instance{__import__('os').getpid()}"
                 self.conn.send_and_get_reply(message_bus.RequestName(name, 4), timeout=5)
-        except Exception:
+        except Exception as e:
+            print(f"Future Music: media keys are off ({e.__class__.__name__}: {e})", file=sys.stderr)
+            if self.conn is not None:
+                try:
+                    self.conn.close()
+                except Exception:
+                    pass
             self.conn = None
             return False
         self.thread = threading.Thread(target=self._loop, name="mpris", daemon=True)
@@ -200,10 +210,11 @@ class Mpris(QObject):
 
     def _send(self, msg) -> None:
         try:
-            if self.conn is not None:
-                self.conn.send(msg)
-        except Exception:
-            pass
+            with self.send_lock:
+                if self.conn is not None:
+                    self.conn.send(msg)
+        except Exception as e:
+            print(f"Future Music: media keys: {e}", file=sys.stderr)
 
     def _emit_changed(self, changed: dict) -> None:
         from jeepney import DBusAddress, new_signal

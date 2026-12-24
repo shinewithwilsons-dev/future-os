@@ -44,6 +44,8 @@ GENRES = ["Pop", "Rock", "Dance", "Hip hop", "Jazz", "Classical", "Chill", "Coun
 STYLE = f"""
 QMainWindow, QWidget#main, QDialog {{ background: {BG}; color: {TEXT}; }}
 QCheckBox {{ color: {TEXT}; }}
+QComboBox QAbstractItemView {{ background: {CARD}; color: {TEXT}; selection-background-color: {ACCENT};
+                              selection-color: #111; border: 1px solid #2c313b; }}
 QDialogButtonBox QPushButton {{ background: {CARD}; color: {TEXT}; border: 1px solid #2c313b; border-radius: 6px; padding: 6px 16px; }}
 QDialogButtonBox QPushButton:default {{ background: {ACCENT}; color: #111; border: none; }}
 QWidget {{ color: {TEXT}; }}
@@ -540,7 +542,13 @@ class MusicWindow(QMainWindow):
         super().__init__()
         self.setWindowTitle(APP)
         self.setWindowIcon(QIcon.fromTheme("future-music", QIcon.fromTheme("multimedia-audio-player")))
-        self.resize(1280, 820)
+        scr = QApplication.primaryScreen()
+        room = scr.availableGeometry() if scr else None
+        if room is not None and (room.width() < 1300 or room.height() < 840):
+            self.resize(min(1280, room.width()), min(820, room.height()))
+            QTimer.singleShot(0, self.showMaximized)      # small screens: fill it, so the player bar shows
+        else:
+            self.resize(1280, 820)
         self.setStyleSheet(STYLE)
         self.lib = library or Library()
         self.online = online or Online()
