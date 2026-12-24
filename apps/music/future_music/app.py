@@ -13,15 +13,15 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from PySide6.QtCore import QObject, QSize, Qt, QTimer, QUrl, Signal
+from PySide6.QtCore import QEvent, QObject, QSize, Qt, QTimer, QUrl, Signal
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
-from PySide6.QtGui import (QAction, QColor, QFont, QIcon, QKeySequence, QPainter, QPainterPath, QPixmap,
-                           QShortcut)
+from PySide6.QtGui import (QAction, QColor, QFont, QIcon, QKeySequence, QLinearGradient, QPainter, QPainterPath,
+                           QPixmap, QShortcut)
 from PySide6.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QComboBox, QDialog,
-                               QDialogButtonBox, QFileDialog, QFrame, QGridLayout, QHBoxLayout, QHeaderView,
+                               QDialogButtonBox, QFileDialog, QFrame, QGridLayout, QHBoxLayout,
                                QInputDialog, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMenu,
-                               QMessageBox, QPushButton, QSlider, QStackedWidget, QTabWidget, QToolButton,
-                               QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
+                               QMessageBox, QPushButton, QScrollArea, QSlider, QStackedWidget, QToolButton,
+                               QVBoxLayout, QWidget)
 
 from . import __version__
 from . import look as _look
@@ -32,67 +32,92 @@ from .library import Library, downloads_dir, music_dir
 from .queue import ALL, ONE, OFF, Queue
 from .sources import (Archive, Lyrics, Online, Podcasts, Radio, Track, cover_bytes, download_url, fmt_time,
                       line_at, parse_m3u, read_tags, safe_name, scan, write_m3u)
+from .ui import (BASE, DIM, ELEV, HOVER, LINE, MAIN, TEXT, WHERE, Chip, Elided, GenreTile, Glow, Header, LibraryList,
+                 Panel, PlayButton, Shelf, Tile, TileGrid, Toast, TrackList, TwoLineDelegate, dominant, gradient_tile,
+                 liked_tile, mix_tile, name_colour, round_pix, section)
 
 APP = "Future Music"
 ACCENT = "#f26b3a"          # Future OS sunrise
-BG, PANEL, CARD, TEXT, DIM = "#121418", "#181b21", "#20242c", "#eef0f4", "#9aa3b2"
+BG, PANEL, CARD = BASE, MAIN, ELEV
 SAVABLE = ("online", "archive", "podcast")
-WHERE = {"online": "YouTube", "local": "On this PC", "radio": "Radio", "archive": "Free music", "podcast": "Podcast"}
 YOUTUBE_WARNING = ("Songs from YouTube are played the same way Spotube and similar apps do it, through yt-dlp.\n\n"
                    "YouTube's terms of service don't allow this, and it can stop working for a while when YouTube "
                    "changes something.\n\nTurn songs from YouTube back on?")
 GENRES = ["Pop", "Rock", "Dance", "Hip hop", "Jazz", "Classical", "Chill", "Country", "Metal", "News", "80s", "90s"]
 
 STYLE = f"""
-QMainWindow, QWidget#main, QDialog {{ background: {BG}; color: {TEXT}; }}
+QMainWindow, QWidget#main, QDialog {{ background: {BASE}; color: {TEXT}; }}
+QWidget {{ color: {TEXT}; font-size: 14px; }}
+QWidget#page {{ background: {MAIN}; }}
 QCheckBox {{ color: {TEXT}; }}
-QComboBox QAbstractItemView {{ background: {CARD}; color: {TEXT}; selection-background-color: {ACCENT};
-                              selection-color: #111; border: 1px solid #2c313b; }}
-QDialogButtonBox QPushButton {{ background: {CARD}; color: {TEXT}; border: 1px solid #2c313b; border-radius: 6px; padding: 6px 16px; }}
+QFrame#panel {{ background: {MAIN}; border-radius: 8px; }}
+QFrame#bar {{ background: {BASE}; }}
+QFrame#card {{ background: {ELEV}; border-radius: 8px; }}
+QFrame#card:hover {{ background: {HOVER}; }}
+QScrollArea {{ background: transparent; border: none; }}
+QScrollArea > QWidget > QWidget {{ background: transparent; }}
+QStackedWidget {{ background: transparent; }}
+QComboBox QAbstractItemView {{ background: {ELEV}; color: {TEXT}; selection-background-color: {ACCENT};
+                              selection-color: #111; border: 1px solid {LINE}; }}
+QDialogButtonBox QPushButton {{ background: {ELEV}; color: {TEXT}; border: 1px solid {LINE}; border-radius: 16px; padding: 6px 18px; }}
 QDialogButtonBox QPushButton:default {{ background: {ACCENT}; color: #111; border: none; }}
-QWidget {{ color: {TEXT}; }}
-QFrame#side {{ background: #0c0e12; }}
-QFrame#bar {{ background: {PANEL}; border-top: 1px solid #262a33; }}
-QFrame#right {{ background: {PANEL}; border-left: 1px solid #262a33; }}
-QPushButton#nav {{ text-align: left; padding: 8px 14px; border: none; border-radius: 8px; color: {DIM}; font-size: 14px; }}
-QPushButton#nav:hover {{ color: {TEXT}; background: #1a1d24; }}
-QPushButton#nav:checked {{ color: {TEXT}; background: #22262f; font-weight: 600; }}
-QPushButton#pill {{ background: {CARD}; border: 1px solid #2c313b; border-radius: 15px; padding: 5px 14px; }}
-QPushButton#pill:hover {{ border-color: {ACCENT}; }}
+QPushButton#libtitle {{ background: transparent; border: none; color: {DIM}; font-size: 15px; font-weight: 700; text-align: left; padding: 6px 8px; }}
+QPushButton#libtitle:hover {{ color: {TEXT}; }}
+QPushButton#chip {{ background: {HOVER}; color: {TEXT}; border: none; border-radius: 15px; padding: 6px 11px; font-size: 13px; }}
+QPushButton#chip:hover {{ background: #33363d; }}
+QPushButton#chip:checked {{ background: {ACCENT}; color: #111; }}
+QPushButton#pill {{ background: transparent; border: 1px solid #6c717b; border-radius: 15px; padding: 5px 14px; font-weight: 600; font-size: 13px; }}
+QPushButton#pill:hover {{ border-color: {TEXT}; }}
+QPushButton#outline {{ background: transparent; border: 1px solid #7c818b; border-radius: 16px; padding: 6px 16px; font-weight: 700; font-size: 13px; }}
+QPushButton#outline:hover {{ border-color: {TEXT}; }}
+QPushButton#link {{ background: transparent; border: none; color: {DIM}; font-weight: 700; font-size: 13px; padding: 2px; }}
+QPushButton#link:hover {{ color: {TEXT}; text-decoration: underline; }}
 QPushButton#primary {{ background: {ACCENT}; color: #111; border: none; border-radius: 18px; padding: 8px 20px; font-weight: 600; }}
-QToolButton {{ border: none; border-radius: 16px; padding: 4px; color: {DIM}; font-size: 16px; }}
-QToolButton:hover {{ color: {TEXT}; background: #242832; }}
+QToolButton {{ border: none; border-radius: 17px; padding: 4px; color: {DIM}; background: transparent; }}
+QToolButton:hover {{ color: {TEXT}; }}
 QToolButton:checked {{ color: {ACCENT}; }}
-QToolButton#play {{ background: {TEXT}; color: #111; border-radius: 20px; font-size: 18px; }}
+QToolButton#play {{ background: {TEXT}; color: #111; border-radius: 18px; }}
 QToolButton#play:hover {{ background: #ffffff; }}
-QLineEdit {{ background: {CARD}; border: 1px solid #2c313b; border-radius: 18px; padding: 8px 16px; font-size: 14px; }}
-QLineEdit:focus {{ border-color: {ACCENT}; }}
-QComboBox {{ background: {CARD}; border: 1px solid #2c313b; border-radius: 8px; padding: 4px 10px; }}
+QToolButton#nav {{ background: #000000; border-radius: 17px; }}
+QToolButton#nav:disabled {{ background: #0d0e10; }}
+QToolButton#round {{ background: {ELEV}; border-radius: 23px; }}
+QToolButton#round:hover {{ background: {HOVER}; }}
+QLineEdit {{ background: {ELEV}; border: 1px solid transparent; border-radius: 18px; padding: 8px 16px; font-size: 14px; }}
+QLineEdit:hover {{ background: {HOVER}; }}
+QLineEdit:focus {{ border-color: {TEXT}; }}
+QLineEdit#bigsearch {{ border-radius: 23px; padding: 0 8px; font-size: 15px; }}
+QComboBox {{ background: {ELEV}; border: none; border-radius: 8px; padding: 6px 10px; }}
 QTreeWidget, QListWidget {{ background: transparent; border: none; outline: none; }}
-QListWidget::item {{ padding: 5px 4px; border-radius: 6px; }}
-QTreeWidget::item {{ padding: 4px 2px; border-radius: 6px; }}
-QTreeWidget::item:hover, QListWidget::item:hover {{ background: #1c2028; }}
-QTreeWidget::item:selected, QListWidget::item:selected {{ background: #2a2f3a; color: {TEXT}; }}
+QListWidget::item {{ padding: 2px; border-radius: 6px; }}
+QTreeWidget::item {{ border: none; }}
 QHeaderView {{ background: transparent; }}
-QHeaderView::section {{ background: transparent; color: {DIM}; border: none; border-bottom: 1px solid #262a33; padding: 6px; }}
-QSlider::groove:horizontal {{ height: 4px; background: #3a404c; border-radius: 2px; }}
+QHeaderView::section {{ background: transparent; color: {DIM}; border: none; border-bottom: 1px solid {LINE}; padding: 8px 6px; font-size: 13px; }}
+QSlider::groove:horizontal {{ height: 4px; background: #4d5059; border-radius: 2px; }}
 QSlider::sub-page:horizontal {{ background: {TEXT}; border-radius: 2px; }}
-QSlider::handle:horizontal {{ background: {TEXT}; width: 12px; margin: -4px 0; border-radius: 6px; }}
+QSlider::handle:horizontal {{ background: transparent; width: 12px; margin: -4px 0; border-radius: 6px; }}
+QSlider::handle:horizontal:hover {{ background: {TEXT}; }}
 QSlider::sub-page:horizontal:hover {{ background: {ACCENT}; }}
-QTabWidget::pane {{ border: none; }}
-QScrollBar:vertical {{ background: transparent; width: 10px; margin: 0; }}
-QScrollBar:horizontal {{ background: transparent; height: 10px; margin: 0; }}
-QScrollBar::handle {{ background: #3a404c; border-radius: 5px; min-height: 30px; min-width: 30px; }}
-QScrollBar::handle:hover {{ background: #555c6a; }}
+QSlider::groove:vertical {{ width: 4px; background: #4d5059; border-radius: 2px; }}
+QSlider::handle:vertical {{ background: {TEXT}; height: 12px; margin: 0 -4px; border-radius: 6px; }}
+QScrollBar:vertical {{ background: transparent; width: 12px; margin: 0; }}
+QScrollBar:horizontal {{ background: transparent; height: 12px; margin: 0; }}
+QScrollBar::handle {{ background: rgba(255,255,255,0.18); min-height: 30px; min-width: 30px; }}
+QScrollBar::handle:hover {{ background: rgba(255,255,255,0.32); }}
 QScrollBar::add-line, QScrollBar::sub-line, QScrollBar::add-page, QScrollBar::sub-page {{ background: none; border: none; width: 0; height: 0; }}
-QTabBar::tab {{ background: transparent; color: {DIM}; padding: 8px 14px; border: none; }}
-QTabBar::tab:selected {{ color: {TEXT}; border-bottom: 2px solid {ACCENT}; }}
-QLabel#h1 {{ font-size: 26px; font-weight: 700; }}
-QLabel#h2 {{ font-size: 17px; font-weight: 600; margin-top: 10px; }}
+QLabel#h1 {{ font-size: 30px; font-weight: 800; }}
+QLabel#h2 {{ font-size: 22px; font-weight: 800; }}
 QLabel#dim {{ color: {DIM}; }}
-QMenu {{ background: {CARD}; border: 1px solid #2c313b; padding: 4px; }}
-QMenu::item {{ padding: 6px 22px; border-radius: 4px; }}
-QMenu::item:selected {{ background: #2e3440; }}
+QLabel#time {{ color: {DIM}; font-size: 12px; }}
+QLabel#key {{ background: {HOVER}; border-radius: 4px; padding: 3px 8px; font-weight: 600; }}
+QLabel#toast {{ background: #ffffff; color: #111111; border-radius: 8px; padding: 10px 18px; font-weight: 600; }}
+QListWidget#lyrics {{ background: transparent; }}
+QListWidget#lyrics::item {{ padding: 6px 0; }}
+QListWidget#lyrics::item:hover {{ background: transparent; text-decoration: underline; }}
+QMenu {{ background: #282a2f; border: none; padding: 4px; border-radius: 4px; }}
+QMenu::item {{ padding: 8px 26px 8px 12px; border-radius: 2px; font-size: 14px; }}
+QMenu::item:selected {{ background: #3a3d44; }}
+QMenu::separator {{ height: 1px; background: #3a3d44; margin: 4px 6px; }}
+QToolTip {{ background: #282a2f; color: {TEXT}; border: none; padding: 5px 8px; }}
 """
 
 
@@ -227,97 +252,6 @@ class Art(QObject):
                 except RuntimeError:        # the widget went away meanwhile
                     pass
         self.jobs.run(self._load, done, src)
-
-
-# ---------------------------------------------------------------- song lists
-class TrackList(QTreeWidget):
-    """A list of songs. Double-click plays from that song; right-click for more."""
-    play_from = Signal(list, int)
-    menu_for = Signal(object, list, int)       # menu, tracks, index
-
-    def __init__(self, art: Art, show_album: bool = True, parent=None) -> None:
-        super().__init__(parent)
-        self.art = art
-        self.tracks: list[Track] = []
-        self.setColumnCount(4)
-        self.setHeaderLabels(["#", "Title", "Album" if show_album else "Source", "Time"])
-        self.setRootIsDecorated(False)
-        self.setUniformRowHeights(True)
-        self.setIconSize(QSize(40, 40))
-        self.setSelectionMode(QAbstractItemView.ExtendedSelection)
-        self.setContextMenuPolicy(Qt.CustomContextMenu)
-        self.customContextMenuRequested.connect(self._menu)
-        self.itemDoubleClicked.connect(lambda it, _c: self.play_from.emit(self.tracks, self.indexOfTopLevelItem(it)))
-        h = self.header()
-        h.setStretchLastSection(False)
-        h.setSectionResizeMode(0, QHeaderView.ResizeToContents)
-        h.setSectionResizeMode(1, QHeaderView.Stretch)
-        h.setSectionResizeMode(2, QHeaderView.Interactive)
-        h.setSectionResizeMode(3, QHeaderView.ResizeToContents)
-        self.setColumnWidth(2, 220)
-
-    def set_tracks(self, tracks: list[Track]) -> None:
-        self.clear()
-        self.tracks = list(tracks)
-        for i, t in enumerate(self.tracks):
-            folder = t.extra.get("folder")
-            it = QTreeWidgetItem(["›" if folder else str(i + 1), f"{t.title}\n{t.artist}" if t.artist else t.title,
-                                  t.album or WHERE.get(t.source, ""),
-                                  "LIVE" if t.extra.get("live") else (fmt_time(t.duration) if t.duration else "")])
-            it.setForeground(0, QColor(DIM))
-            it.setForeground(2, QColor(DIM))
-            it.setForeground(3, QColor(DIM))
-            it.setToolTip(1, ("Open: " if folder else "") + (f"{t.title} — {t.artist}" if t.artist else t.title))
-            if folder:
-                it.setText(2, {"archive": "Album · Free music", "podcast": "Podcast"}.get(t.source, "Folder"))
-            it.setSizeHint(1, QSize(0, 50))
-            self.addTopLevelItem(it)
-            self.art.get(t, 40, lambda pix, it=it: it.setIcon(1, QIcon(pix)))
-
-    def selected_rows(self) -> list[int]:
-        return sorted(self.indexOfTopLevelItem(i) for i in self.selectedItems())
-
-    def _menu(self, pos) -> None:
-        it = self.itemAt(pos)
-        if it is None:
-            return
-        rows = self.selected_rows() or [self.indexOfTopLevelItem(it)]
-        menu = QMenu(self)
-        self.menu_for.emit(menu, [self.tracks[r] for r in rows], rows[0])
-        if not menu.isEmpty():
-            menu.exec(self.viewport().mapToGlobal(pos))
-
-
-class Cards(QListWidget):
-    """A row of song pictures, for the home page."""
-    play_from = Signal(list, int)
-
-    def __init__(self, art: Art, parent=None) -> None:
-        super().__init__(parent)
-        self.art = art
-        self.tracks: list[Track] = []
-        self.setViewMode(QListWidget.IconMode)
-        self.setFlow(QListWidget.LeftToRight)
-        self.setWrapping(False)
-        self.setIconSize(QSize(150, 150))
-        self.setGridSize(QSize(172, 210))
-        self.setFixedHeight(230)
-        self.setHorizontalScrollBarPolicy(Qt.ScrollBarAsNeeded)
-        self.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-        self.setMovement(QListWidget.Static)
-        self.setWordWrap(True)
-        self.itemActivated.connect(lambda it: self.play_from.emit(self.tracks, self.row(it)))
-        self.itemClicked.connect(lambda it: self.play_from.emit(self.tracks, self.row(it)))
-
-    def set_tracks(self, tracks: list[Track]) -> None:
-        self.clear()
-        self.tracks = list(tracks)
-        for t in self.tracks:
-            it = QListWidgetItem(f"{t.title}\n{t.artist}" if t.artist else t.title)
-            it.setTextAlignment(Qt.AlignHCenter | Qt.AlignTop)
-            it.setToolTip(f"{t.title} — {t.artist}" if t.artist else t.title)
-            self.addItem(it)
-            self.art.get(t, 150, lambda pix, it=it: it.setIcon(QIcon(pix)))
 
 
 # ---------------------------------------------------------------- the player
@@ -669,6 +603,174 @@ class MiniPlayer(QWidget):
             self.cover.setPixmap(placeholder(72))
 
 
+class FullView(QWidget):
+    """Full-screen player: the cover large on a colour taken from it, the song, lyrics if there are any,
+    and the controls. Esc or the button in the corner goes back."""
+
+    def __init__(self, win: "MusicWindow") -> None:
+        super().__init__()
+        self.win = win
+        self.colour = QColor("#2b2440")
+        v = QVBoxLayout(self)
+        v.setContentsMargins(48, 32, 48, 32)
+        top = QHBoxLayout()
+        src = QVBoxLayout()
+        src.setSpacing(0)
+        lab = QLabel("PLAYING FROM")
+        lab.setStyleSheet("font-size: 11px; letter-spacing: 1px; color: #e0e0e0;")
+        src.addWidget(lab)
+        self.context = Elided("")
+        self.context.setStyleSheet("font-weight: 700; font-size: 15px;")
+        src.addWidget(self.context)
+        top.addLayout(src, 1)
+        self.exit = tool("fullscreen-exit", "Leave full screen (Esc)", size=22)
+        top.addWidget(self.exit)
+        v.addLayout(top)
+        v.addStretch(1)
+        mid = QHBoxLayout()
+        mid.setSpacing(40)
+        self.cover = QLabel()
+        mid.addWidget(self.cover, 0, Qt.AlignBottom)
+        txt = QVBoxLayout()
+        txt.addStretch()
+        self.lines = QLabel()
+        self.lines.setWordWrap(True)
+        self.lines.setTextFormat(Qt.RichText)
+        txt.addWidget(self.lines)
+        txt.addSpacing(24)
+        self.title = Elided("")
+        self.title.setStyleSheet("font-size: 48px; font-weight: 800;")
+        txt.addWidget(self.title)
+        self.artist = Elided("")
+        self.artist.setStyleSheet("font-size: 22px; color: #e6e6e6;")
+        txt.addWidget(self.artist)
+        mid.addLayout(txt, 1)
+        v.addLayout(mid)
+        v.addSpacing(28)
+        seek = QHBoxLayout()
+        self.t_now = QLabel("0:00")
+        self.t_end = QLabel("0:00")
+        self.seek = QSlider(Qt.Horizontal)
+        self.seek.setRange(0, 1000)
+        self.seek.setAccessibleName("Position in song")
+        self.dragging = False
+        seek.addWidget(self.t_now)
+        seek.addWidget(self.seek, 1)
+        seek.addWidget(self.t_end)
+        v.addLayout(seek)
+        row = QHBoxLayout()
+        self.like = tool("heart", "Like (Alt+Shift+B)", size=24)
+        row.addWidget(self.like)
+        row.addStretch()
+        self.shuffle = tool("shuffle", "Shuffle (Ctrl+S)", True, size=24)
+        self.prev = tool("previous", "Previous (Ctrl+Left)", size=28)
+        self.play = PlayButton(64)
+        self.nxt = tool("next", "Next (Ctrl+Right)", size=28)
+        self.repeat = tool("repeat", "Repeat (Ctrl+R)", True, size=24)
+        for b in (self.shuffle, self.prev, self.play, self.nxt, self.repeat):
+            row.addWidget(b)
+        row.addStretch()
+        self.lyr = tool("lyrics", "Show lyrics here", True, size=24)
+        self.lyr.setChecked(True)
+        row.addWidget(self.lyr)
+        v.addLayout(row)
+        for b in (self.shuffle, self.prev, self.nxt, self.repeat, self.like, self.lyr, self.exit):
+            b.setFixedSize(44, 44)
+        self.exit.clicked.connect(win.leave_full)
+        self.prev.clicked.connect(win.previous)
+        self.nxt.clicked.connect(lambda: win.next())
+        self.play.clicked.connect(win.player.toggle)
+        self.like.clicked.connect(win.toggle_like)
+        self.shuffle.clicked.connect(lambda: win.shuffle_btn.toggle())
+        self.repeat.clicked.connect(win._repeat)
+        self.lyr.toggled.connect(lambda on: self.lines.setVisible(on))
+        self.seek.sliderPressed.connect(lambda: setattr(self, "dragging", True))
+        self.seek.sliderReleased.connect(self._seek_done)
+
+    def _seek_done(self) -> None:
+        self.dragging = False
+        d = self.win.player.duration()
+        if d > 0:
+            self.win.player.seek(self.seek.value() / 1000 * d)
+
+    def sync(self) -> None:
+        w = self.win
+        t = w.player.track
+        self.context.setText(w.context_name or "Your music")
+        self.title.setText(t.title if t else "Nothing playing")
+        self.artist.setText((t.artist or WHERE.get(t.source, "")) if t else "")
+        liked = bool(t) and w.lib.is_liked(t)
+        self.like.setIcon(icon("heart-filled" if liked else "heart", ACCENT if liked else TEXT, TEXT))
+        self.shuffle.setChecked(w.queue.shuffle)
+        self.repeat.setChecked(w.queue.repeat != OFF)
+        self.repeat.setIcon(icon("repeat-one" if w.queue.repeat == ONE else "repeat", TEXT, TEXT, ACCENT))
+        self.play.set_playing(w.player.is_playing())
+        self.colour = QColor(w.now_colour)
+        self._cover()
+        self.update()
+
+    def _cover(self) -> None:
+        t = self.win.player.track
+        s = max(160, min(int(self.height() * 0.45), int(self.width() * 0.3), 480))
+        self.cover.setFixedSize(s, s)
+        if t:
+            self.win.art.get(t, s, self.cover.setPixmap)
+        else:
+            self.cover.setPixmap(placeholder(s))
+
+    def show_lines(self, lines: list[tuple[float, str]], i: int) -> None:
+        if not lines:
+            self.lines.setText("")
+            return
+        out = []
+        for j in range(max(0, i - 1), min(len(lines), i + 3)):
+            text = escape(lines[j][1] or "♪")
+            if j == i:
+                out.append(f"<div style='font-size:34px; font-weight:800; color:#ffffff'>{text}</div>")
+            else:
+                out.append(f"<div style='font-size:26px; font-weight:700; color:rgba(255,255,255,0.45)'>{text}</div>")
+        self.lines.setText("".join(out))
+
+    def position(self, sec: float, dur: float) -> None:
+        self.t_now.setText(fmt_time(sec))
+        if dur > 0:
+            self.t_end.setText(fmt_time(dur))
+            if not self.dragging:
+                self.seek.setValue(int(sec / dur * 1000))
+
+    def resizeEvent(self, e) -> None:
+        super().resizeEvent(e)
+        self._cover()
+
+    def paintEvent(self, _e) -> None:
+        p = QPainter(self)
+        g = QLinearGradient(0, 0, self.width() * 0.4, self.height())
+        g.setColorAt(0, self.colour.lighter(115))
+        g.setColorAt(1, self.colour.darker(320))
+        p.fillRect(self.rect(), g)
+        p.end()
+
+
+GENRE_TILES = [("Pop", "#8d67ab", "music", "pop"), ("Hip hop", "#ba5d07", "music", "hip hop"),
+               ("Rock", "#e8115b", "music", "rock"), ("Dance", "#0d73ec", "music", "dance"),
+               ("Chill", "#477d95", "music", "chillout"), ("Focus", "#503750", "music", "ambient"),
+               ("Sleep", "#1e3264", "sleep", "ambient"), ("Workout", "#777777", "music", "dance"),
+               ("Jazz", "#a56752", "music", "jazz"), ("Classical", "#7d4b32", "music", "classical"),
+               ("Country", "#d84000", "music", "country"), ("Metal", "#5b3a29", "music", "metal"),
+               ("80s", "#148a08", "music", "80s"), ("90s", "#e1118c", "music", "90s"),
+               ("Podcasts", "#006450", "podcast", ""), ("Radio", "#8400e7", "radio", ""),
+               ("Free albums", "#27856a", "album", ""), ("Your files", "#1e3264", "folder", "")]
+
+SHORTCUTS = [("Play or pause", "Space"), ("Next song", "Ctrl+Right"), ("Previous song", "Ctrl+Left"),
+             ("Skip forward 5 seconds", "Shift+Right"), ("Skip back 5 seconds", "Shift+Left"),
+             ("Volume up", "Ctrl+Up"), ("Volume down", "Ctrl+Down"), ("Shuffle", "Ctrl+S"), ("Repeat", "Ctrl+R"),
+             ("Like the song playing", "Alt+Shift+B"), ("Search", "Ctrl+L or Ctrl+K"), ("Go back", "Alt+Left"),
+             ("Go forward", "Alt+Right"), ("Home", "Alt+Shift+H"), ("Lyrics", "Alt+Shift+J"),
+             ("Queue", "Alt+Shift+Q"), ("Now playing panel", "Alt+Shift+R"), ("Fold Your Library away", "Alt+Shift+L"),
+             ("New playlist", "Ctrl+N"), ("Full screen player", "F11"), ("Mini player", "Ctrl+M"),
+             ("Stop after this song", "Ctrl+Shift+S"), ("These shortcuts", "Ctrl+/")]
+
+
 class MusicWindow(QMainWindow):
     def __init__(self, library: Library | None = None, online: Online | None = None, radio: Radio | None = None,
                  lyrics: Lyrics | None = None, folders: list[Path] | None = None, archive: Archive | None = None,
@@ -676,13 +778,14 @@ class MusicWindow(QMainWindow):
         super().__init__()
         self.setWindowTitle(APP)
         self.setWindowIcon(QIcon.fromTheme("future-music", QIcon.fromTheme("multimedia-audio-player")))
+        self.setMinimumSize(780, 560)
         scr = QApplication.primaryScreen()
         room = scr.availableGeometry() if scr else None
         if room is not None and (room.width() < 1300 or room.height() < 840):
             self.resize(min(1280, room.width()), min(820, room.height()))
             QTimer.singleShot(0, self.showMaximized)      # small screens: fill it, so the player bar shows
         else:
-            self.resize(1280, 820)
+            self.resize(1360, 860)
         self.setStyleSheet(STYLE)
         self.lib = library or Library()
         self.online = online or Online()
@@ -713,20 +816,46 @@ class MusicWindow(QMainWindow):
         self.dragging = False
         self.downloading: set[str] = set()
         self.page_key = ""
+        self.history: list[tuple] = []
+        self.hpos = -1
+        self.navigating = False
+        self.context_key, self.context_name, self.context_arg = "", "", None
+        self.now_colour = QColor("#3a3d44")
+        self.muted_at = 0
+        self.right_mode = ""
+        self.was_maximized = False
+        self.search_timer = QTimer(self)
+        self.search_timer.setSingleShot(True)
+        self.search_timer.setInterval(550)
+        self.search_timer.timeout.connect(lambda: self.search(self.search_box.text(), typed=True))
 
         root = QWidget(objectName="main")
         self.setCentralWidget(root)
-        outer = QVBoxLayout(root)
-        outer.setContentsMargins(0, 0, 0, 0)
-        outer.setSpacing(0)
-        top = QHBoxLayout()
-        top.setSpacing(0)
-        outer.addLayout(top, 1)
-        top.addWidget(self._sidebar())
+        lay = QVBoxLayout(root)
+        lay.setContentsMargins(0, 0, 0, 0)
+        self.views = QStackedWidget()
+        lay.addWidget(self.views)
+        shell = QWidget()
+        outer = QVBoxLayout(shell)
+        outer.setContentsMargins(8, 6, 8, 0)
+        outer.setSpacing(8)
+        outer.addLayout(self._topbar())
+        mid = QHBoxLayout()
+        mid.setSpacing(8)
+        mid.addWidget(self._library())
+        self.main_panel = Panel()
+        ml = QVBoxLayout(self.main_panel)
+        ml.setContentsMargins(0, 0, 0, 0)
         self.stack = QStackedWidget()
-        top.addWidget(self.stack, 1)
-        top.addWidget(self._right())
+        ml.addWidget(self.stack)
+        mid.addWidget(self.main_panel, 1)
+        mid.addWidget(self._right())
+        outer.addLayout(mid, 1)
         outer.addWidget(self._bar())
+        self.views.addWidget(shell)
+        self.full = FullView(self)
+        self.views.addWidget(self.full)
+        self.toast = Toast(root)
         self._pages()
         self._wire()
         self._keys()
@@ -735,6 +864,10 @@ class MusicWindow(QMainWindow):
         self.apply_sound()
         self.go("home")
         self.refresh_local()
+        if self.lib.get("library_folded", False):
+            self.fold_library(True)
+        if self.lib.get("now_panel", True) and self.width() >= 1200:
+            self.show_right("now")
         if mpris:
             self.mpris.start()
         if serve:
@@ -745,134 +878,317 @@ class MusicWindow(QMainWindow):
         if self.keep_liked_on():
             QTimer.singleShot(5000, self.sync_keep_liked)
         self.mpris.update(volume=self.player.vol, shuffle=self.queue.shuffle, loop=self.queue.repeat)
+        QApplication.instance().installEventFilter(self)
 
     # ------------------------------------------------------------ layout
-    def _sidebar(self) -> QFrame:
-        side = QFrame(objectName="side")
-        side.setFixedWidth(230)
-        v = QVBoxLayout(side)
-        v.setContentsMargins(12, 18, 12, 12)
-        v.setSpacing(2)
-        logo = QHBoxLayout()
-        mark = QLabel()
-        app_icon = QIcon.fromTheme("future-music")
-        mark.setPixmap(app_icon.pixmap(28, 28) if not app_icon.isNull() else pixmap("music", ACCENT, 26))
-        logo.addWidget(mark)
-        logo.addWidget(QLabel("<b style='font-size:17px'>Future Music</b>"))
-        logo.addStretch()
-        v.addLayout(logo)
-        v.addSpacing(14)
-        self.navs: dict[str, QPushButton] = {}
-        for key, text, ic in [("home", "Home", "home"), ("search", "Search", "search"), ("radio", "Radio", "radio"),
-                              ("podcasts", "Podcasts", "podcast"), ("liked", "Liked songs", "liked"),
-                              ("downloads", "Downloads", "downloads"), ("files", "Your files", "folder")]:
-            b = nav_button(text, ic)
-            b.clicked.connect(lambda _=False, k=key: self.go(k))
-            self.navs[key] = b
-            v.addWidget(b)
-        v.addSpacing(12)
-        lab = QLabel("MADE FOR YOU", objectName="dim")
-        lab.setStyleSheet("font-size: 11px; letter-spacing: 1px;")
-        v.addWidget(lab)
-        for key, text, ic in SMART:
-            b = nav_button(text, ic)
-            b.setStyleSheet("font-size: 13px; padding: 5px 14px;")
-            b.clicked.connect(lambda _=False, k=key: self.go("smart:" + k))
-            self.navs["smart:" + key] = b
-            v.addWidget(b)
-        v.addSpacing(12)
+    def _topbar(self) -> QHBoxLayout:
+        h = QHBoxLayout()
+        h.setContentsMargins(4, 2, 4, 0)
+        h.setSpacing(6)
+        self.menu_btn = tool("more", "Menu")
+        self.back_btn = tool("back", "Go back (Alt+Left)")
+        self.fwd_btn = tool("forward", "Go forward (Alt+Right)")
+        for b in (self.back_btn, self.fwd_btn):
+            b.setObjectName("nav")
+            b.setEnabled(False)
+        self.back_btn.clicked.connect(self.back)
+        self.fwd_btn.clicked.connect(self.forward)
+        h.addWidget(self.menu_btn)
+        h.addWidget(self.back_btn)
+        h.addWidget(self.fwd_btn)
+        h.addStretch(1)
+        self.home_btn = tool("home", "Home (Alt+Shift+H)", size=22)
+        self.home_btn.setObjectName("round")
+        self.home_btn.setFixedSize(46, 46)
+        self.home_btn.clicked.connect(lambda: self.go("home"))
+        h.addWidget(self.home_btn)
+        self.search_box = QLineEdit(placeholderText="What do you want to play?", objectName="bigsearch")
+        self.search_box.setClearButtonEnabled(True)
+        self.search_box.setMinimumWidth(240)
+        self.search_box.setMaximumWidth(500)
+        self.search_box.setFixedHeight(46)
+        self.search_box.addAction(icon("search", DIM), QLineEdit.LeadingPosition)
+        browse = self.search_box.addAction(icon("grid", DIM, TEXT), QLineEdit.TrailingPosition)
+        browse.setToolTip("Browse")
+        browse.triggered.connect(lambda: (self.search_box.clear(), self.go("search")))
+        self.search_box.returnPressed.connect(lambda: self.search(self.search_box.text()))
+        self.search_box.textEdited.connect(self._typed)
+        self.home_search = self.search_box
+        h.addWidget(self.search_box, 3)
+        h.addStretch(1)
+        self.keys_btn = tool("keyboard", "Keyboard shortcuts (Ctrl+/)")
+        self.keys_btn.clicked.connect(self.show_shortcuts)
+        h.addWidget(self.keys_btn)
+        return h
+
+    def _library(self) -> QFrame:
+        self.lib_panel = Panel()
+        self.lib_panel.setFixedWidth(300)
+        v = QVBoxLayout(self.lib_panel)
+        v.setContentsMargins(8, 12, 8, 8)
+        v.setSpacing(8)
         row = QHBoxLayout()
-        lab = QLabel("PLAYLISTS", objectName="dim")
-        lab.setStyleSheet("font-size: 11px; letter-spacing: 1px;")
-        row.addWidget(lab)
+        self.lib_btn = QPushButton("  Your Library", objectName="libtitle")
+        self.lib_btn.setIcon(icon("library", DIM, TEXT))
+        self.lib_btn.setIconSize(QSize(24, 24))
+        self.lib_btn.setCursor(Qt.PointingHandCursor)
+        self.lib_btn.setToolTip("Fold Your Library away (Alt+Shift+L)")
+        self.lib_btn.clicked.connect(lambda: self.fold_library(self.lib_panel.width() > 120))
+        row.addWidget(self.lib_btn)
         row.addStretch()
-        imp = tool("import", "Open a playlist file (.m3u)", size=16)
-        imp.setFixedSize(26, 26)
-        imp.clicked.connect(lambda: self.open_m3u())
-        row.addWidget(imp)
-        add = tool("plus", "New playlist", size=16)
-        add.setFixedSize(26, 26)
-        add.clicked.connect(self.new_playlist)
-        row.addWidget(add)
+        self.lib_add = tool("plus", "Create a playlist or open one")
+        add_menu = QMenu(self)
+        add_menu.addAction(icon("music", TEXT), "New playlist", lambda: self.new_playlist())
+        add_menu.addAction(icon("import", TEXT), "Open a playlist file (.m3u)…", lambda: self.open_m3u())
+        add_menu.addAction(icon("link", TEXT), "Import a playlist link…", lambda: self.import_playlist())
+        self.lib_add.setMenu(add_menu)
+        self.lib_add.setPopupMode(QToolButton.InstantPopup)
+        self.lib_add.setStyleSheet("QToolButton::menu-indicator { image: none; }")
+        row.addWidget(self.lib_add)
         v.addLayout(row)
-        self.pl_list = QListWidget()
+        self.lib_chips_box = QWidget()
+        chips = QHBoxLayout(self.lib_chips_box)
+        chips.setContentsMargins(0, 0, 0, 0)
+        chips.setSpacing(5)
+        self.lib_chips: dict[str, Chip] = {}
+        for key, text in [("playlists", "Playlists"), ("artists", "Artists"), ("podcasts", "Shows"),
+                          ("pc", "This PC")]:
+            c = Chip(text)
+            c.setStyleSheet("padding: 5px 9px; font-size: 12px;")
+            c.clicked.connect(lambda on, k=key: self._lib_filter(k if on else ""))
+            chips.addWidget(c)
+            self.lib_chips[key] = c
+        chips.addStretch()
+        v.addWidget(self.lib_chips_box)
+        self.lib_filter = ""
+        self.pl_list = LibraryList()
         self.pl_list.setContextMenuPolicy(Qt.CustomContextMenu)
         self.pl_list.customContextMenuRequested.connect(self._playlist_menu)
-        self.pl_list.itemClicked.connect(lambda it: self.go(f"pl:{it.data(Qt.UserRole)}"))
+        self.pl_list.itemClicked.connect(lambda it: self._open_key(it.data(Qt.UserRole)))
+        self.pl_list.itemDoubleClicked.connect(lambda it: self.play_key(it.data(Qt.UserRole)))
+        self.pl_list.dropped.connect(self._dropped)
         v.addWidget(self.pl_list, 1)
-        return side
+        return self.lib_panel
+
+    def fold_library(self, fold: bool) -> None:
+        self.lib_panel.setFixedWidth(76 if fold else 300)
+        self.lib_chips_box.setVisible(not fold)
+        self.lib_add.setVisible(not fold)
+        self.lib_btn.setText("" if fold else "  Your Library")
+        self.lib_btn.setToolTip("Open Your Library (Alt+Shift+L)" if fold else "Fold Your Library away (Alt+Shift+L)")
+        self.lib.set("library_folded", fold)
+        self.pl_list.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff if fold else Qt.ScrollBarAsNeeded)
+        self.pl_list.viewport().update()
 
     def _right(self) -> QFrame:
-        self.right = QFrame(objectName="right")
+        self.right = Panel()
         self.right.setFixedWidth(340)
         v = QVBoxLayout(self.right)
-        v.setContentsMargins(8, 8, 8, 8)
-        self.tabs = QTabWidget()
-        self.lyric_view = QListWidget()
-        self.lyric_view.setWordWrap(True)
-        self.lyric_view.setSelectionMode(QAbstractItemView.NoSelection)
-        self.lyric_view.setVerticalScrollMode(QAbstractItemView.ScrollPerPixel)
-        self.lyric_view.itemClicked.connect(self._lyric_clicked)
+        v.setContentsMargins(0, 0, 0, 0)
+        self.right_stack = QStackedWidget()
+        v.addWidget(self.right_stack)
+        # now playing view
+        inner = QWidget()
+        n = QVBoxLayout(inner)
+        n.setContentsMargins(16, 14, 16, 16)
+        n.setSpacing(10)
+        head = QHBoxLayout()
+        self.npv_context = Elided("")
+        self.npv_context.setStyleSheet("font-weight: 700; font-size: 15px;")
+        self.npv_context.set_clickable(True)
+        self.npv_context.clicked.connect(self.open_context)
+        head.addWidget(self.npv_context, 1)
+        close = tool("close", "Close")
+        close.clicked.connect(lambda: self.show_right(""))
+        head.addWidget(close)
+        n.addLayout(head)
+        self.npv_cover = QLabel()
+        self.npv_cover.setFixedSize(306, 306)
+        n.addWidget(self.npv_cover)
+        line = QHBoxLayout()
+        txt = QVBoxLayout()
+        txt.setSpacing(0)
+        self.npv_title = Elided("Nothing playing")
+        self.npv_title.setStyleSheet("font-size: 22px; font-weight: 800;")
+        self.npv_artist = Elided("")
+        self.npv_artist.setObjectName("dim")
+        self.npv_artist.setStyleSheet("font-size: 15px;")
+        self.npv_artist.clicked.connect(lambda: self.player.track and self.open_artist(self.player.track.artist))
+        txt.addWidget(self.npv_title)
+        txt.addWidget(self.npv_artist)
+        line.addLayout(txt, 1)
+        self.npv_like = tool("heart", "Like (Alt+Shift+B)", size=22)
+        self.npv_like.clicked.connect(self.toggle_like)
+        line.addWidget(self.npv_like)
+        n.addLayout(line)
+        # about the artist
+        self.npv_artist_card = QFrame(objectName="card")
+        a = QVBoxLayout(self.npv_artist_card)
+        a.setContentsMargins(16, 14, 16, 16)
+        a.addWidget(QLabel("About the artist", styleSheet="font-weight: 700; font-size: 15px;"))
+        self.npv_artist_name = Elided("")
+        self.npv_artist_name.setStyleSheet("font-weight: 700; font-size: 18px;")
+        a.addWidget(self.npv_artist_name)
+        ar = QHBoxLayout()
+        go_artist = QPushButton("Go to artist", objectName="pill")
+        go_artist.clicked.connect(lambda: self.player.track and self.open_artist(self.player.track.artist))
+        self.npv_follow = QPushButton("Follow", objectName="pill")
+        self.npv_follow.clicked.connect(lambda: self.player.track and self.follow_artist(self.player.track.artist))
+        ar.addWidget(go_artist)
+        ar.addWidget(self.npv_follow)
+        ar.addStretch()
+        a.addLayout(ar)
+        n.addWidget(self.npv_artist_card)
+        # lyrics preview
+        self.npv_lyrics_card = QFrame(objectName="card")
+        lc = QVBoxLayout(self.npv_lyrics_card)
+        lc.setContentsMargins(16, 14, 16, 16)
+        lr = QHBoxLayout()
+        lr.addWidget(QLabel("Lyrics", styleSheet="font-weight: 700; font-size: 15px;"))
+        lr.addStretch()
+        show = QPushButton("Show lyrics", objectName="link")
+        show.clicked.connect(lambda: self.go("lyrics"))
+        lr.addWidget(show)
+        lc.addLayout(lr)
+        self.npv_lyrics = QLabel("")
+        self.npv_lyrics.setWordWrap(True)
+        self.npv_lyrics.setTextFormat(Qt.RichText)
+        lc.addWidget(self.npv_lyrics)
+        n.addWidget(self.npv_lyrics_card)
+        # next in queue
+        self.npv_next_card = QFrame(objectName="card")
+        nc = QVBoxLayout(self.npv_next_card)
+        nc.setContentsMargins(16, 14, 16, 16)
+        nr = QHBoxLayout()
+        nr.addWidget(QLabel("Next in queue", styleSheet="font-weight: 700; font-size: 15px;"))
+        nr.addStretch()
+        openq = QPushButton("Open queue", objectName="link")
+        openq.clicked.connect(lambda: self.show_right("queue"))
+        nr.addWidget(openq)
+        nc.addLayout(nr)
+        nx = QHBoxLayout()
+        self.npv_next_art = QLabel()
+        self.npv_next_art.setFixedSize(48, 48)
+        nx.addWidget(self.npv_next_art)
+        self.npv_next = Elided("Nothing up next")
+        nx.addWidget(self.npv_next, 1)
+        nc.addLayout(nx)
+        n.addWidget(self.npv_next_card)
+        n.addStretch()
+        self.right_stack.addWidget(self._scroll(inner))
+        # queue
+        qw = QWidget()
+        q = QVBoxLayout(qw)
+        q.setContentsMargins(12, 14, 12, 12)
+        qh = QHBoxLayout()
+        qh.addWidget(QLabel("Queue", styleSheet="font-weight: 700; font-size: 17px;"))
+        qh.addStretch()
+        clear = QPushButton("Clear", objectName="link")
+        clear.clicked.connect(lambda: (self.queue.clear_upcoming(), self._show_queue()))
+        qh.addWidget(clear)
+        qclose = tool("close", "Close")
+        qclose.clicked.connect(lambda: self.show_right(""))
+        qh.addWidget(qclose)
+        q.addLayout(qh)
+        q.addWidget(QLabel("Now playing", styleSheet="font-weight: 700; font-size: 15px;"))
+        self.queue_now = QListWidget()
+        self.queue_now.setItemDelegate(TwoLineDelegate(self.queue_now, 44))
+        self.queue_now.setFixedHeight(64)
+        self.queue_now.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        q.addWidget(self.queue_now)
+        self.queue_label = QLabel("Next up", styleSheet="font-weight: 700; font-size: 15px;")
+        q.addWidget(self.queue_label)
         self.queue_view = QListWidget()
-        self.queue_view.setIconSize(QSize(36, 36))
+        self.queue_view.setItemDelegate(TwoLineDelegate(self.queue_view, 44))
+        self.queue_view.setMouseTracking(True)
+        self.queue_view.setIconSize(QSize(44, 44))
+        self.queue_view.setVerticalScrollMode(QAbstractItemView.ScrollPerPixel)
         self.queue_view.itemDoubleClicked.connect(lambda it: self._jump(self.queue_view.row(it)))
         self.queue_view.setContextMenuPolicy(Qt.CustomContextMenu)
         self.queue_view.customContextMenuRequested.connect(self._queue_menu)
-        self.tabs.addTab(self.lyric_view, "Lyrics")
-        self.tabs.addTab(self.queue_view, "Up next")
-        v.addWidget(self.tabs)
+        self.queue_view.setDragDropMode(QAbstractItemView.InternalMove)
+        self.queue_view.model().rowsMoved.connect(self._queue_dragged)
+        q.addWidget(self.queue_view, 1)
+        self.right_stack.addWidget(qw)
         self.right.hide()
         return self.right
 
+    def show_right(self, mode: str) -> None:
+        """"now", "queue" or "" (closed). Pressing the button for what is open closes it."""
+        self.right_mode = mode
+        if mode:
+            self.right_stack.setCurrentIndex(0 if mode == "now" else 1)
+            self.right.show()
+        else:
+            self.right.hide()
+        self.lib.set("now_panel", mode == "now")
+        for b, m in ((self.now_btn, "now"), (self.queue_btn, "queue")):
+            b.blockSignals(True)
+            b.setChecked(mode == m)
+            b.blockSignals(False)
+        if mode == "queue":
+            self._show_queue()
+
     def _bar(self) -> QFrame:
         bar = QFrame(objectName="bar")
-        bar.setFixedHeight(92)
+        bar.setFixedHeight(80)
         h = QHBoxLayout(bar)
-        h.setContentsMargins(14, 10, 14, 10)
+        h.setContentsMargins(8, 8, 8, 8)
         # now playing
-        left = QHBoxLayout()
+        lw = QWidget()
+        left = QHBoxLayout(lw)
+        left.setContentsMargins(0, 0, 0, 0)
+        left.setSpacing(12)
         self.now_art = QLabel()
-        self.now_art.setFixedSize(60, 60)
-        self.now_art.setPixmap(placeholder(60))
+        self.now_art.setFixedSize(56, 56)
+        self.now_art.setPixmap(placeholder(56))
+        self.now_art.setCursor(Qt.PointingHandCursor)
+        self.now_art.setToolTip("Now playing panel")
         left.addWidget(self.now_art)
         txt = QVBoxLayout()
         txt.setSpacing(0)
-        self.now_title = QLabel("Nothing playing")
+        self.now_title = Elided("Nothing playing")
         self.now_title.setStyleSheet("font-weight: 600; font-size: 14px;")
-        self.now_artist = QLabel("Search for a song to start", objectName="dim")
+        self.now_title.clicked.connect(self.open_context)
+        self.now_artist = Elided("Search for a song to start")
+        self.now_artist.setObjectName("dim")
+        self.now_artist.setStyleSheet("font-size: 12px;")
         txt.addStretch()
         txt.addWidget(self.now_title)
         txt.addWidget(self.now_artist)
         txt.addStretch()
-        left.addLayout(txt)
-        self.like_btn = tool("heart", "Like (Ctrl+L)", True)
+        left.addLayout(txt, 1)
+        self.like_btn = tool("heart", "Like (Alt+Shift+B)", True)
         self.like_btn.setIcon(self._heart_icon())
         self.like_btn.clicked.connect(self.toggle_like)
         left.addWidget(self.like_btn)
-        lw = QWidget()
-        lw.setLayout(left)
-        lw.setFixedWidth(330)
-        h.addWidget(lw)
+        lw.setMinimumWidth(180)
+        lw.setMaximumWidth(380)
+        h.addWidget(lw, 3)
         # controls
         mid = QVBoxLayout()
         mid.setSpacing(2)
         btns = QHBoxLayout()
+        btns.setSpacing(10)
         btns.addStretch()
-        self.shuffle_btn = tool("shuffle", "Shuffle", True)
-        self.prev_btn = tool("previous", "Previous (Ctrl+Left)", size=22)
-        self.play_btn = tool("play", "Play or pause (Space)", size=22)
+        self.shuffle_btn = tool("shuffle", "Shuffle (Ctrl+S)", True)
+        self.prev_btn = tool("previous", "Previous (Ctrl+Left)", size=20)
+        self.play_btn = tool("play", "Play or pause (Space)", size=20)
         self.play_btn.setIcon(icon("play", "#111111"))
         self.play_btn.setObjectName("play")
-        self.play_btn.setFixedSize(40, 40)
-        self.next_btn = tool("next", "Next (Ctrl+Right)", size=22)
-        self.repeat_btn = tool("repeat", "Repeat: off", True)
+        self.play_btn.setFixedSize(36, 36)
+        self.next_btn = tool("next", "Next (Ctrl+Right)", size=20)
+        self.repeat_btn = tool("repeat", "Repeat: off (Ctrl+R)", True)
         for b in (self.shuffle_btn, self.prev_btn, self.play_btn, self.next_btn, self.repeat_btn):
             btns.addWidget(b)
         btns.addStretch()
         mid.addLayout(btns)
         seek = QHBoxLayout()
-        self.t_now = QLabel("0:00", objectName="dim")
-        self.t_end = QLabel("0:00", objectName="dim")
+        self.t_now = QLabel("0:00", objectName="time")
+        self.t_end = QLabel("0:00", objectName="time")
+        self.t_now.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+        self.t_now.setFixedWidth(40)
+        self.t_end.setFixedWidth(40)
         self.seek = QSlider(Qt.Horizontal)
         self.seek.setRange(0, 1000)
         self.seek.setAccessibleName("Position in song")
@@ -880,79 +1196,208 @@ class MusicWindow(QMainWindow):
         seek.addWidget(self.seek, 1)
         seek.addWidget(self.t_end)
         mid.addLayout(seek)
-        h.addLayout(mid, 1)
+        mw = QWidget()
+        mw.setLayout(mid)
+        mw.setMaximumWidth(720)
+        h.addWidget(mw, 4)
         # right side
-        rt = QHBoxLayout()
-        self.dl_btn = tool("download", "Download for offline")
+        rw = QWidget()
+        rt = QHBoxLayout(rw)
+        rt.setContentsMargins(0, 0, 0, 0)
+        rt.setSpacing(2)
+        rt.addStretch()
+        self.now_btn = tool("now-playing", "Now playing panel (Alt+Shift+R)", True)
+        self.lyrics_btn = tool("lyrics", "Lyrics (Alt+Shift+J)", True)
+        self.queue_btn = tool("queue", "Queue (Alt+Shift+Q)", True)
         self.sound_btn = tool("equaliser", "Sound: equaliser, crossfade and even volume")
-        self.lyrics_btn = tool("lyrics", "Lyrics", True)
-        self.queue_btn = tool("queue", "Up next", True)
+        self.dl_btn = tool("download", "Download for offline")
         self.mini_btn = tool("mini", "Mini player (Ctrl+M)")
-        self.vol_icon = QLabel()
-        self.vol_icon.setPixmap(pixmap("volume", DIM, 18))
+        self.vol_icon = tool("volume", "Mute")
         self.volume = QSlider(Qt.Horizontal)
         self.volume.setRange(0, 100)
-        self.volume.setFixedWidth(110)
+        self.volume.setFixedWidth(96)
         self.volume.setAccessibleName("Volume")
-        for w in (self.dl_btn, self.sound_btn, self.lyrics_btn, self.queue_btn, self.mini_btn, self.vol_icon,
-                  self.volume):
+        self.full_btn = tool("fullscreen", "Full screen (F11)")
+        for w in (self.now_btn, self.lyrics_btn, self.queue_btn, self.sound_btn, self.dl_btn, self.mini_btn,
+                  self.vol_icon, self.volume, self.full_btn):
             rt.addWidget(w)
-        rw = QWidget()
-        rw.setLayout(rt)
-        rw.setFixedWidth(370)
-        h.addWidget(rw)
+        rw.setMinimumWidth(180)
+        rw.setMaximumWidth(420)
+        h.addWidget(rw, 3)
         return bar
 
-    def _page(self, title: str, sub: str = "") -> tuple[QWidget, QVBoxLayout]:
-        w = QWidget()
-        v = QVBoxLayout(w)
-        v.setContentsMargins(28, 22, 28, 10)
-        v.setSpacing(8)
+    @staticmethod
+    def _scroll(inner: QWidget) -> QScrollArea:
+        sa = QScrollArea()
+        sa.setWidgetResizable(True)
+        sa.setFrameShape(QFrame.NoFrame)
+        sa.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        sa.setWidget(inner)
+        sa.viewport().setAutoFillBackground(False)
+        inner.setAutoFillBackground(False)
+        return sa
+
+    def _page(self, title: str, sub: str = "") -> tuple[QScrollArea, QVBoxLayout]:
+        inner = Glow()
+        v = QVBoxLayout(inner)
+        v.setContentsMargins(24, 22, 24, 24)
+        v.setSpacing(10)
         h = QLabel(title, objectName="h1")
         v.addWidget(h)
         if sub:
-            v.addWidget(QLabel(sub, objectName="dim"))
-        w.title_label = h
-        return w, v
+            s = QLabel(sub, objectName="dim")
+            s.setWordWrap(True)
+            v.addWidget(s)
+        sa = self._scroll(inner)
+        sa.title_label = h
+        sa.glow = inner
+        return sa, v
+
+    def _collection(self, key: str, kind: str, round_art: bool = False) -> tuple[QScrollArea, QVBoxLayout]:
+        """A page with a coloured header (playlist, album, show, artist, Liked songs) and its songs."""
+        inner = QWidget(objectName="page")
+        outer = QVBoxLayout(inner)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(0)
+        head = Header(kind, round_art)
+        outer.addWidget(head)
+        body = QVBoxLayout()
+        body.setContentsMargins(24, 4, 24, 24)
+        body.setSpacing(10)
+        outer.addLayout(body)
+        sa = self._scroll(inner)
+        sa.header, sa.title_label = head, head.title
+        sa.key = key
+        return sa, body
 
     def _pages(self) -> None:
         self.pages: dict[str, QWidget] = {}
-        # home
-        w, v = self._page(self._greeting())
-        self.home_title = w.title_label
-        self.home_search = QLineEdit(placeholderText="What do you want to listen to?")
-        self.home_search.returnPressed.connect(lambda: self.search(self.home_search.text()))
-        v.addWidget(self.home_search)
-        v.addWidget(QLabel("Recently played", objectName="h2"))
-        self.recent_cards = Cards(self.art)
-        v.addWidget(self.recent_cards)
-        v.addWidget(QLabel("Your most played", objectName="h2"))
-        self.top_cards = Cards(self.art)
-        v.addWidget(self.top_cards)
-        self.home_empty = QLabel("Songs you play show up here. Search for free albums, open Radio for live "
+        # ---- home
+        sa, v = self._page("")
+        sa.title_label.hide()
+        self.home_title = sa.title_label
+        chips = QHBoxLayout()
+        chips.setSpacing(8)
+        self.home_chips: dict[str, Chip] = {}
+        for key, text in [("all", "All"), ("music", "Music"), ("podcasts", "Podcasts"), ("radio", "Radio")]:
+            c = Chip(text)
+            c.clicked.connect(lambda _on, k=key: self._home_chip(k))
+            chips.addWidget(c)
+            self.home_chips[key] = c
+        self.home_chips["all"].setChecked(True)
+        chips.addStretch()
+        v.addLayout(chips)
+        v.addSpacing(6)
+        self.tiles = TileGrid()
+        v.addWidget(self.tiles)
+        self.shelves: dict[str, tuple] = {}
+        for key, title, round_art in [("recent", "Recently played", False), ("top", "Your top songs", False),
+                                      ("mixes", "Made for you", False), ("artists", "Your favourite artists", True),
+                                      ("shows", "Your shows", False)]:
+            row, lab, more = section(title, "Show all" if key in ("recent", "top", "shows") else "")
+            shelf = Shelf(self.art, round_art)
+            shelf.play_from.connect(self.play_list)
+            shelf.open_item.connect(self.open_item)
+            shelf.menu_for.connect(self.fill_menu)
+            box = QWidget()
+            bl = QVBoxLayout(box)
+            bl.setContentsMargins(0, 18, 0, 0)
+            bl.setSpacing(4)
+            bl.addLayout(row)
+            bl.addWidget(shelf)
+            v.addWidget(box)
+            self.shelves[key] = (box, shelf)
+            if more is not None:
+                more.clicked.connect(lambda _=False, k=key: self.show_all(k))
+        self.recent_cards = self.shelves["recent"][1]
+        self.top_cards = self.shelves["top"][1]
+        self.home_empty = QLabel("Songs you play show up here. Search for something above, open Radio for live "
                                  "stations, or find a podcast.", objectName="dim")
         self.home_empty.setWordWrap(True)
         v.addWidget(self.home_empty)
         v.addStretch()
-        self.pages["home"] = w
-        # search
-        w, v = self._page("Search")
+        self.pages["home"] = sa
+        # ---- search
+        sa, v = self._page("Search")
+        sa.title_label.hide()
+        self.search_browse = QWidget()
+        bv = QVBoxLayout(self.search_browse)
+        bv.setContentsMargins(0, 0, 0, 0)
+        self.recent_box = QWidget()
+        rb = QVBoxLayout(self.recent_box)
+        rb.setContentsMargins(0, 0, 0, 10)
+        rb.addWidget(QLabel("Recent searches", objectName="h2"))
+        self.recent_row = QHBoxLayout()
+        self.recent_row.setSpacing(8)
+        rb.addLayout(self.recent_row)
+        bv.addWidget(self.recent_box)
+        bv.addWidget(QLabel("Browse all", objectName="h2"))
+        grid = QGridLayout()
+        grid.setSpacing(16)
+        for i, (name, colour, ic, tag) in enumerate(GENRE_TILES):
+            g = GenreTile(name, colour, ic)
+            g.clicked.connect(lambda n=name, t=tag: self.browse(n, t))
+            grid.addWidget(g, i // 4, i % 4)
+        bv.addLayout(grid)
+        v.addWidget(self.search_browse)
+        self.search_results = QWidget()
+        rv = QVBoxLayout(self.search_results)
+        rv.setContentsMargins(0, 0, 0, 0)
+        top = QHBoxLayout()
+        top.setSpacing(20)
+        best = QVBoxLayout()
+        best.addWidget(QLabel("Top result", objectName="h2"))
+        self.top_result = QFrame(objectName="card")
+        self.top_result.setFixedHeight(236)
+        self.top_result.setCursor(Qt.PointingHandCursor)
+        tr = QVBoxLayout(self.top_result)
+        tr.setContentsMargins(20, 20, 20, 20)
+        self.top_art = QLabel()
+        self.top_art.setFixedSize(96, 96)
+        tr.addWidget(self.top_art)
+        tr.addSpacing(10)
+        self.top_title = Elided("")
+        self.top_title.setStyleSheet("font-size: 30px; font-weight: 800;")
+        tr.addWidget(self.top_title)
+        trow = QHBoxLayout()
+        self.top_sub = Elided("")
+        self.top_sub.setObjectName("dim")
+        trow.addWidget(self.top_sub, 1)
+        self.top_play = PlayButton(48)
+        self.top_play.clicked.connect(lambda: self._play_top(True))
+        trow.addWidget(self.top_play)
+        tr.addLayout(trow)
+        self.top_result.mouseReleaseEvent = lambda _e: self._play_top(False)
+        best.addWidget(self.top_result)
+        best.addStretch()
+        top.addLayout(best, 2)
+        songs = QVBoxLayout()
+        songs.addWidget(QLabel("Songs", objectName="h2"))
+        self.top_songs = TrackList(self.art)
+        self.top_songs.setHeaderHidden(True)
+        self.top_songs.hideColumn(0)
+        self.top_songs.hideColumn(2)
+        songs.addWidget(self.top_songs)
+        songs.addStretch()
+        top.addLayout(songs, 3)
+        rv.addLayout(top)
         row = QHBoxLayout()
-        self.search_box = QLineEdit(placeholderText="Songs, artists, albums, or a playlist link")
-        self.search_box.setClearButtonEnabled(True)
-        self.search_box.returnPressed.connect(lambda: self.search(self.search_box.text()))
-        row.addWidget(self.search_box, 1)
-        imp = QPushButton("Import playlist link", objectName="pill")
-        imp.clicked.connect(self.import_playlist)
-        row.addWidget(imp)
-        v.addLayout(row)
         self.search_info = QLabel("", objectName="dim")
-        v.addWidget(self.search_info)
+        row.addWidget(self.search_info, 1)
+        imp = QPushButton("Import playlist link", objectName="pill")
+        imp.clicked.connect(lambda: self.import_playlist())
+        row.addWidget(imp)
+        rv.addSpacing(14)
+        rv.addWidget(QLabel("All results", objectName="h2"))
+        rv.addLayout(row)
         self.search_list = TrackList(self.art)
-        v.addWidget(self.search_list, 1)
-        self.pages["search"] = w
-        # radio
-        w, v = self._page("Radio", "Thousands of live stations from around the world, from the free radio-browser.info directory.")
+        rv.addWidget(self.search_list)
+        v.addWidget(self.search_results)
+        self.search_results.hide()
+        v.addStretch()
+        self.pages["search"] = sa
+        # ---- radio
+        sa, v = self._page("Radio", "Thousands of live stations from around the world, from the free radio-browser.info directory.")
         row = QHBoxLayout()
         self.radio_box = QLineEdit(placeholderText="Station name")
         self.radio_box.returnPressed.connect(lambda: self.radio_search(name=self.radio_box.text()))
@@ -969,7 +1414,8 @@ class MusicWindow(QMainWindow):
         v.addLayout(row)
         chips = QHBoxLayout()
         for g in GENRES:
-            b = QPushButton(g, objectName="pill")
+            b = Chip(g)
+            b.setCheckable(False)
             b.clicked.connect(lambda _=False, g=g: self.radio_search(tag=g.lower()))
             chips.addWidget(b)
         chips.addStretch()
@@ -977,69 +1423,93 @@ class MusicWindow(QMainWindow):
         self.radio_info = QLabel("", objectName="dim")
         v.addWidget(self.radio_info)
         self.radio_list = TrackList(self.art, show_album=False)
-        v.addWidget(self.radio_list, 1)
-        self.pages["radio"] = w
-        # podcasts
-        w, v = self._page("Podcasts", "Search for shows, or paste a podcast's RSS link. New episodes show up when you open a show.")
-        row = QHBoxLayout()
+        v.addWidget(self.radio_list)
+        v.addStretch()
+        self.pages["radio"] = sa
+        # ---- podcasts
+        sa, v = self._page("Podcasts", "Search for shows, or paste a podcast's RSS link. New episodes show up when you open a show.")
         self.pod_box = QLineEdit(placeholderText="Search podcasts, or paste an RSS link")
         self.pod_box.setClearButtonEnabled(True)
         self.pod_box.returnPressed.connect(lambda: self.pod_search(self.pod_box.text()))
-        row.addWidget(self.pod_box, 1)
-        v.addLayout(row)
+        v.addWidget(self.pod_box)
         self.pod_info = QLabel("", objectName="dim")
         v.addWidget(self.pod_info)
         self.pod_list = TrackList(self.art, show_album=False)
-        v.addWidget(self.pod_list, 1)
-        self.pages["podcasts"] = w
-        # liked, downloads, files, playlist
-        for key, title, sub in [("liked", "Liked songs", "Songs and stations you've liked. Press ♡ on anything."),
-                                ("downloads", "Downloads", f"Songs saved to play offline, in {downloads_dir()}."),
-                                ("files", "Your files", "Music files on this PC."),
-                                ("playlist", "Playlist", ""), ("folder", "Album", ""), ("artist", "Artist", "")]:
-            w, v = self._page(title, sub)
-            bar = QHBoxLayout()
-            play = QPushButton("Play", objectName="primary")
-            play.setIcon(icon("play", "#111111"))
-            shuf = QPushButton("Shuffle", objectName="pill")
-            shuf.setIcon(icon("shuffle", TEXT))
-            bar.addWidget(play)
-            bar.addWidget(shuf)
+        v.addWidget(self.pod_list)
+        v.addStretch()
+        self.pages["podcasts"] = sa
+        # ---- lyrics
+        self.lyrics_page = Glow(full=True)
+        lv = QVBoxLayout(self.lyrics_page)
+        lv.setContentsMargins(40, 30, 40, 20)
+        self.lyric_view = QListWidget(objectName="lyrics")
+        self.lyric_view.setWordWrap(True)
+        self.lyric_view.setSelectionMode(QAbstractItemView.NoSelection)
+        self.lyric_view.setVerticalScrollMode(QAbstractItemView.ScrollPerPixel)
+        self.lyric_view.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.lyric_view.itemClicked.connect(self._lyric_clicked)
+        lv.addWidget(self.lyric_view)
+        self.pages["lyrics"] = self.lyrics_page
+        # ---- song collections
+        for key, kind, round_art in [("liked", "Playlist", False), ("downloads", "Saved for offline", False),
+                                     ("files", "On this PC", False), ("playlist", "Playlist", False),
+                                     ("folder", "Album", False), ("artist", "Artist", True)]:
+            sa, v = self._collection(key, kind, round_art)
+            head = sa.header
+            shuf = tool("shuffle", "Shuffle (Ctrl+S)", True, size=26)
+            shuf.setFixedSize(44, 44)
+            shuf.setChecked(self.queue.shuffle)
+            shuf.clicked.connect(lambda on: self.shuffle_btn.setChecked(on))
+            head.actions.addWidget(shuf)
+            sa.shuffle = shuf
+            if key in ("playlist", "folder", "liked"):
+                dl = tool("downloads", "Download all for offline", size=26)
+                dl.setFixedSize(44, 44)
+                dl.clicked.connect(lambda _=False, s=sa: self.download([t for t in s.list.tracks if t.source in SAVABLE]))
+                head.actions.addWidget(dl)
             if key == "folder":
-                self.sub_btn = QPushButton("＋  Follow", objectName="pill")
+                self.sub_btn = QPushButton("Follow", objectName="outline")
                 self.sub_btn.clicked.connect(self.toggle_follow)
-                bar.addWidget(self.sub_btn)
-            if key == "files":
-                folder = QPushButton("Choose folders…", objectName="pill")
-                folder.clicked.connect(self.choose_folders)
-                bar.addWidget(folder)
-                rescan = QPushButton("Look again", objectName="pill")
-                rescan.clicked.connect(self.refresh_local)
-                bar.addWidget(rescan)
+                head.actions.addWidget(self.sub_btn)
             if key == "artist":
-                radio = QPushButton("Artist radio", objectName="pill")
+                self.artist_follow = QPushButton("Follow", objectName="outline")
+                self.artist_follow.clicked.connect(lambda: self.follow_artist(self.artist_name))
+                head.actions.addWidget(self.artist_follow)
+                radio = QPushButton("Artist radio", objectName="outline")
                 radio.setIcon(icon("song-radio", TEXT))
                 radio.clicked.connect(lambda: self.artist_name and self.song_radio(
                     Track("online", "", "", self.artist_name, "", 0, "", {})))
-                bar.addWidget(radio)
-            bar.addStretch()
-            v.addLayout(bar)
+                head.actions.addWidget(radio)
+            if key == "files":
+                folder = QPushButton("Choose folders…", objectName="outline")
+                folder.clicked.connect(self.choose_folders)
+                head.actions.addWidget(folder)
+                rescan = QPushButton("Look again", objectName="outline")
+                rescan.clicked.connect(self.refresh_local)
+                head.actions.addWidget(rescan)
+            more = tool("more", "More", size=26)
+            more.setFixedSize(44, 44)
+            more.clicked.connect(lambda _=False, s=sa, b=more: self._page_menu(s, b))
+            head.actions.addWidget(more)
+            head.actions.addStretch()
             if key == "artist":
-                self.artist_albums_label = QLabel("Albums", objectName="h2")
-                v.addWidget(self.artist_albums_label)
-                self.artist_albums = Cards(self.art)
-                self.artist_albums.play_from.connect(lambda ts, i: self.open_folder(ts[i]))
-                v.addWidget(self.artist_albums)
-                v.addWidget(QLabel("Songs", objectName="h2"))
+                v.addWidget(QLabel("Popular", objectName="h2"))
             lst = TrackList(self.art)
-            v.addWidget(lst, 1)
+            v.addWidget(lst)
             info = QLabel("", objectName="dim")
             info.setWordWrap(True)
             v.addWidget(info)
-            play.clicked.connect(lambda _=False, l=lst: self.play_list(l.tracks, 0, shuffle=False))
-            shuf.clicked.connect(lambda _=False, l=lst: self.play_list(l.tracks, 0, shuffle=True))
-            w.list, w.info = lst, info
-            self.pages[key] = w
+            if key == "artist":
+                self.artist_albums_label = QLabel("Discography", objectName="h2")
+                v.addWidget(self.artist_albums_label)
+                self.artist_albums = Shelf(self.art)
+                self.artist_albums.open_item.connect(self.open_item)
+                self.artist_albums.play_from.connect(self.play_list)
+                v.addWidget(self.artist_albums)
+            v.addStretch()
+            head.play.clicked.connect(lambda _=False, s=sa: self._play_page(s))
+            sa.list, sa.info = lst, info
+            self.pages[key] = sa
         for w in self.pages.values():
             self.stack.addWidget(w)
         self.refresh_playlists()
@@ -1048,18 +1518,19 @@ class MusicWindow(QMainWindow):
         for lst in self.findChildren(TrackList):
             lst.play_from.connect(self.play_list)
             lst.menu_for.connect(self.fill_menu)
-        for c in (self.recent_cards, self.top_cards):
-            c.play_from.connect(self.play_list)
+            lst.like.connect(lambda t: self._like_many([t], not self.lib.is_liked(t)))
+            lst.toggle_play.connect(self.player.toggle)
+            lst.is_liked = self.lib.is_liked
         p = self.player
         p.track_changed.connect(self._on_track)
         p.position.connect(self._on_position)
-        p.playing.connect(lambda on: self.play_btn.setIcon(icon("pause" if on else "play", "#111111")))
-        p.playing.connect(lambda on: self.mpris.update(status="Playing" if on else ("Paused" if self.player.track else "Stopped")))
+        p.playing.connect(self._on_playing)
         self.sound_btn.clicked.connect(self.sound_dialog)
         self.mini_btn.clicked.connect(self.show_mini)
         p.track_changed.connect(lambda _t: self.mini is not None and self.mini.sync())
         p.playing.connect(lambda _on: self.mini is not None and self.mini.sync())
-        self.now_artist.linkActivated.connect(lambda _l: self.player.track and self.open_artist(self.player.track.artist))
+        self.now_artist.clicked.connect(lambda: self.player.track and self.open_artist(self.player.track.artist))
+        self.now_art.mousePressEvent = lambda _e: self.show_right("" if self.right_mode == "now" else "now")
         p.message.connect(self._status)
         p.ended.connect(lambda: self.next(auto=True))
         self.play_btn.clicked.connect(p.toggle)
@@ -1070,8 +1541,11 @@ class MusicWindow(QMainWindow):
         self.seek.sliderPressed.connect(lambda: setattr(self, "dragging", True))
         self.seek.sliderReleased.connect(self._seek_done)
         self.volume.valueChanged.connect(self._volume)
-        self.lyrics_btn.toggled.connect(lambda on: self._panel(0, on))
-        self.queue_btn.toggled.connect(lambda on: self._panel(1, on))
+        self.vol_icon.clicked.connect(self.toggle_mute)
+        self.now_btn.toggled.connect(lambda on: self.show_right("now" if on else ""))
+        self.queue_btn.toggled.connect(lambda on: self.show_right("queue" if on else ""))
+        self.lyrics_btn.clicked.connect(self.toggle_lyrics)
+        self.full_btn.clicked.connect(self.enter_full)
         self.dl_btn.clicked.connect(lambda: self.player.track and self.download([self.player.track]))
         self.queue.shuffle = self.lib.get("shuffle", False)
         self.queue.repeat = self.lib.get("repeat", OFF)
@@ -1080,17 +1554,29 @@ class MusicWindow(QMainWindow):
 
     def _keys(self) -> None:
         for seq, fn in [(Qt.Key_Space, self._space), ("Ctrl+Right", lambda: self.next()), ("Ctrl+Left", self.previous),
-                        ("Ctrl+F", lambda: (self.go("search"), self.search_box.setFocus())),
-                        ("Ctrl+L", self.toggle_like), ("Ctrl+Up", lambda: self.volume.setValue(self.volume.value() + 5)),
-                        ("Ctrl+Down", lambda: self.volume.setValue(self.volume.value() - 5))]:
+                        ("Shift+Right", lambda: self._skip(5)), ("Shift+Left", lambda: self._skip(-5)),
+                        ("Ctrl+F", self.focus_search), ("Ctrl+L", self.focus_search), ("Ctrl+K", self.focus_search),
+                        ("Alt+Shift+B", self.toggle_like),
+                        ("Ctrl+S", lambda: self.shuffle_btn.toggle()), ("Ctrl+R", self._repeat),
+                        ("Ctrl+Up", lambda: self.volume.setValue(self.volume.value() + 5)),
+                        ("Ctrl+Down", lambda: self.volume.setValue(self.volume.value() - 5)),
+                        ("Alt+Left", self.back), ("Alt+Right", self.forward), ("Alt+Shift+H", lambda: self.go("home")),
+                        ("Alt+Shift+J", self.toggle_lyrics), ("Alt+Shift+Q", lambda: self.queue_btn.toggle()),
+                        ("Alt+Shift+R", lambda: self.now_btn.toggle()),
+                        ("Alt+Shift+L", lambda: self.fold_library(self.lib_panel.width() > 120)),
+                        ("Ctrl+N", lambda: self.new_playlist()), ("F11", self.toggle_full), ("Escape", self.leave_full),
+                        ("Ctrl+/", self.show_shortcuts), ("Ctrl+?", self.show_shortcuts)]:
             QShortcut(QKeySequence(seq), self, fn)
-        menu = self.menuBar()
-        menu.setStyleSheet(f"QMenuBar {{ background: #0c0e12; color: {DIM}; }}")
-        m = menu.addMenu("&Music")
+        self.menuBar().hide()
+        m = QMenu(self)
+        self.app_menu = m
+        self.menu_btn.setMenu(m)
+        self.menu_btn.setPopupMode(QToolButton.InstantPopup)
+        self.menu_btn.setStyleSheet("QToolButton::menu-indicator { image: none; }")
         for text, fn in [("Import playlist link…", self.import_playlist), ("Choose music folders…", self.choose_folders),
                          ("Clear listening history", self.clear_history)]:
             a = QAction(text, self)
-            a.triggered.connect(fn)
+            a.triggered.connect(lambda _=False, fn=fn: fn())
             m.addAction(a)
         m.addSeparator()
         self.yt_action = QAction("Play songs from YouTube", self, checkable=True)
@@ -1117,9 +1603,14 @@ class MusicWindow(QMainWindow):
         self.stop_after_action = QAction(icon("stop-after", TEXT), "Stop after this song", self, checkable=True)
         self.stop_after_action.setShortcut(QKeySequence("Ctrl+Shift+S"))
         m.addAction(self.stop_after_action)
+        self.addAction(self.stop_after_action)
         a = QAction(icon("mini", TEXT), "Mini player", self)
         a.setShortcut(QKeySequence("Ctrl+M"))
         a.triggered.connect(self.show_mini)
+        m.addAction(a)
+        self.addAction(a)
+        a = QAction(icon("fullscreen", TEXT), "Full screen player", self)
+        a.triggered.connect(self.enter_full)
         m.addAction(a)
         self.keep_action = QAction(icon("keep-downloaded", TEXT), "Keep liked songs downloaded", self, checkable=True)
         self.keep_action.setChecked(bool(self.lib.get("keep_liked", False)))
@@ -1129,6 +1620,9 @@ class MusicWindow(QMainWindow):
         a.triggered.connect(self.choose_limit)
         m.addAction(a)
         m.addSeparator()
+        a = QAction(icon("keyboard", TEXT), "Keyboard shortcuts", self)
+        a.triggered.connect(self.show_shortcuts)
+        m.addAction(a)
         a = QAction("About Future Music", self)
         a.triggered.connect(self.about)
         m.addAction(a)
@@ -1136,6 +1630,7 @@ class MusicWindow(QMainWindow):
         a.setShortcut(QKeySequence.Quit)
         a.triggered.connect(self.close)
         m.addAction(a)
+        self.addAction(a)
 
     def youtube_on(self) -> bool:
         return bool(self.lib.get("youtube", True))
@@ -1155,55 +1650,222 @@ class MusicWindow(QMainWindow):
             return
         self.player.toggle()
 
+    def _skip(self, sec: float) -> None:
+        t = self.player.track
+        if t and t.source != "radio" and not t.extra.get("live"):
+            self.player.seek(max(0.0, self.player.time() + sec))
+
+    def focus_search(self) -> None:
+        if self.views.currentWidget() is self.full:
+            self.leave_full()
+        self.go("search")
+        self.search_box.setFocus()
+        self.search_box.selectAll()
+
+    def show_shortcuts(self) -> None:
+        d = QDialog(self)
+        d.setWindowTitle("Keyboard shortcuts")
+        d.setStyleSheet(STYLE)
+        g = QGridLayout(d)
+        g.setContentsMargins(24, 20, 24, 20)
+        g.setHorizontalSpacing(30)
+        g.addWidget(QLabel("Keyboard shortcuts", objectName="h2"), 0, 0, 1, 4)
+        half = (len(SHORTCUTS) + 1) // 2
+        for i, (what, keys) in enumerate(SHORTCUTS):
+            col = 0 if i < half else 2
+            r = 1 + (i if i < half else i - half)
+            g.addWidget(QLabel(what), r, col)
+            k = QLabel(keys, objectName="key")
+            g.addWidget(k, r, col + 1)
+        bb = QDialogButtonBox(QDialogButtonBox.Close)
+        bb.rejected.connect(d.reject)
+        g.addWidget(bb, 2 + half, 0, 1, 4)
+        d.exec()
+
+    # ------------------------------------------------------------ going back and forward
+    def _remember(self, entry: tuple) -> None:
+        if self.navigating:
+            return
+        if 0 <= self.hpos < len(self.history) and self.history[self.hpos] == entry:
+            return
+        self.history = self.history[:self.hpos + 1] + [entry]
+        self.history = self.history[-60:]
+        self.hpos = len(self.history) - 1
+        self._nav_buttons()
+
+    def _nav_buttons(self) -> None:
+        self.back_btn.setEnabled(self.hpos > 0)
+        self.fwd_btn.setEnabled(self.hpos < len(self.history) - 1)
+
+    def _visit(self, entry: tuple) -> None:
+        self.navigating = True
+        try:
+            kind, arg = entry
+            if kind == "go":
+                self.go(arg)
+            elif kind == "folder":
+                self.open_folder(arg)
+            elif kind == "artist":
+                self.open_artist(arg)
+            elif kind == "all":
+                self.show_all(arg)
+        finally:
+            self.navigating = False
+        self._nav_buttons()
+
+    def back(self) -> None:
+        if self.views.currentWidget() is self.full:
+            self.leave_full()
+            return
+        if self.hpos > 0:
+            self.hpos -= 1
+            self._visit(self.history[self.hpos])
+
+    def forward(self) -> None:
+        if self.hpos < len(self.history) - 1:
+            self.hpos += 1
+            self._visit(self.history[self.hpos])
+
+    def eventFilter(self, obj, e) -> bool:           # noqa: N802 (Qt name)
+        if e.type() == QEvent.MouseButtonPress and e.button() in (Qt.BackButton, Qt.ForwardButton):
+            w = obj.window() if isinstance(obj, QWidget) else None
+            if w is self:
+                self.back() if e.button() == Qt.BackButton else self.forward()
+                return True
+        return False
+
+    # ------------------------------------------------------------ full screen
+    def enter_full(self) -> None:
+        if self.views.currentWidget() is self.full:
+            return
+        self.was_maximized = self.isMaximized()
+        self.full.sync()
+        self.full.show_lines(self.lyric_lines, self.lyric_at)
+        self.views.setCurrentWidget(self.full)
+        self.showFullScreen()
+
+    def leave_full(self) -> None:
+        if self.views.currentWidget() is not self.full:
+            return
+        self.views.setCurrentIndex(0)
+        self.showMaximized() if self.was_maximized else self.showNormal()
+
+    def toggle_full(self) -> None:
+        self.leave_full() if self.views.currentWidget() is self.full else self.enter_full()
+
+    def toggle_lyrics(self) -> None:
+        if self.page_key == "lyrics":
+            self.back()
+        else:
+            self.go("lyrics")
+
+    def toggle_mute(self) -> None:
+        if self.volume.value() > 0:
+            self.muted_at = self.volume.value()
+            self.volume.setValue(0)
+        else:
+            self.volume.setValue(self.muted_at or 60)
+
     # ------------------------------------------------------------ pages
     @staticmethod
     def _greeting() -> str:
         h = time.localtime().tm_hour
         return "Good morning" if h < 12 else "Good afternoon" if h < 18 else "Good evening"
 
+    def _show_page(self, w: QWidget) -> None:
+        self.stack.setCurrentWidget(w)
+        if isinstance(w, QScrollArea):
+            w.verticalScrollBar().setValue(0)
+        self.lyrics_btn.setChecked(self.page_key == "lyrics")
+        self._select_library()
+
+    def _select_library(self) -> None:
+        key = self.page_key
+        if key == "artist":
+            key = "artist:" + self.artist_name
+        elif key == "folder" and self.folder_track is not None:
+            key = "show:" + self.folder_track.ref
+        self.pl_list.blockSignals(True)
+        self.pl_list.clearSelection()
+        for i in range(self.pl_list.count()):
+            it = self.pl_list.item(i)
+            if it.data(Qt.UserRole) == key:
+                it.setSelected(True)
+                self.pl_list.setCurrentItem(it)
+        self.pl_list.blockSignals(False)
+
+    def _fill(self, w, kind: str, title: str, tracks: list, meta: str = "", cover: QPixmap | None = None,
+              first_art: bool = True, empty: str = "") -> None:
+        """Put a collection on its page: header text, picture (and its colour), songs."""
+        head = w.header
+        head.kind.setText(kind)
+        w.title_label.setText(title)
+        n = len(tracks)
+        secs = sum(t.duration or 0 for t in tracks)
+        length = ""
+        if secs >= 3600:
+            length = f", about {secs // 3600} hr {secs % 3600 // 60} min"
+        elif secs > 0:
+            length = f", {secs // 60} min {secs % 60} sec"
+        head.meta.setText(meta or (f"{n} song{'s' if n != 1 else ''}{length}" if n else ""))
+        w.list.set_tracks(tracks)
+        w.info.setText("" if tracks else empty)
+        if cover is not None:
+            head.set_cover(cover)
+        elif first_art and tracks:
+            head.set_cover(placeholder(196, "music"), name_colour(title))
+            self.art.get(tracks[0], 196, lambda pix, h=head, t=title: h.set_cover(pix) if h.title.text() == t else None)
+        else:
+            head.set_cover(placeholder(196, "music"), name_colour(title))
+        self._mark_playing()
+
     def go(self, key: str) -> None:
+        if key.startswith("artist:"):
+            self.open_artist(key[7:])
+            return
+        if key.startswith("show:"):
+            show = next((t for t in self.followed() if t.ref == key[5:]), None)
+            if show:
+                self.open_folder(show)
+            return
+        self._remember(("go", key))
         self.page_key = key
         if key.startswith("smart:"):
             which = key[6:]
             w = self.pages["playlist"]
-            w.title_label.setText(dict((k, t) for k, t, _i in SMART)[which])
-            w.list.set_tracks(self.lib.smart(which, self.local))
-            w.info.setText("" if w.list.tracks else SMART_EMPTY[which])
-            self.stack.setCurrentWidget(w)
-            self.pl_list.clearSelection()
-            self.navs[key].setChecked(True)
+            name = dict((k, t) for k, t, _i in SMART)[which]
+            self._fill(w, "Made for you", name, self.lib.smart(which, self.local), empty=SMART_EMPTY[which],
+                       cover=gradient_tile(196, "#2d6cdf", "#7b2ff7", dict((k, i) for k, _t, i in SMART)[which]))
+            self._show_page(w)
             return
         if key.startswith("pl:"):
             pid = int(key[3:])
             w = self.pages["playlist"]
-            w.title_label.setText(self.lib.playlist_name(pid))
-            w.list.set_tracks(self.lib.playlist(pid))
-            w.info.setText("" if w.list.tracks else "This playlist is empty. Right-click any song and choose Add to playlist.")
-            self.stack.setCurrentWidget(w)
-            for b in self.navs.values():
-                b.setAutoExclusive(False)
-                b.setChecked(False)
-                b.setAutoExclusive(True)
+            self._fill(w, "Playlist", self.lib.playlist_name(pid), self.lib.playlist(pid),
+                       empty="This playlist is empty. Right-click any song and choose Add to playlist, "
+                             "or drag songs onto the playlist in Your Library.")
+            self._show_page(w)
             return
-        self.pl_list.clearSelection()
-        if key in self.navs:
-            self.navs[key].setChecked(True)
         if key == "home":
-            self.home_title.setText(self._greeting())
-            recent, top = self.lib.recent(20), self.lib.most_played(20)
-            self.recent_cards.set_tracks(recent)
-            self.top_cards.set_tracks(top)
-            self.home_empty.setVisible(not recent)
+            self._fill_home()
+        elif key == "search":
+            self._search_mode()
         elif key == "liked":
             w = self.pages["liked"]
-            w.list.set_tracks(self.lib.liked())
-            w.info.setText("" if w.list.tracks else "Nothing liked yet.")
+            liked = self.lib.liked()
+            self._fill(w, "Playlist", "Liked songs", liked, cover=liked_tile(196),
+                       empty="Songs you like show up here. Press ♡ on any song.")
         elif key == "downloads":
             w = self.pages["downloads"]
+            self._fill(w, "Saved for offline", "Downloads", [], cover=gradient_tile(196, "#1e7f5c", "#0b3d2c", "downloads"))
             w.info.setText("Looking…")
-            self.jobs.run(scan, lambda res, err: (w.list.set_tracks(res or []),
-                                                  w.info.setText("" if res else "No downloads yet. Right-click a song and choose Download.")),
-                          [downloads_dir()])
+
+            def done(res, err):
+                if self.page_key == "downloads":
+                    self._fill(w, "Saved for offline", "Downloads", res or [],
+                               cover=gradient_tile(196, "#1e7f5c", "#0b3d2c", "downloads"),
+                               empty=f"No downloads yet. Right-click a song and choose Download. They're kept in {downloads_dir()}.")
+            self.jobs.run(scan, done, [downloads_dir()])
         elif key == "files":
             self._show_local()
         elif key == "radio" and not self.radio_list.tracks:
@@ -1213,7 +1875,204 @@ class MusicWindow(QMainWindow):
             self.pod_list.set_tracks(shows)
             self.pod_info.setText(f"Shows you follow ({len(shows)})" if shows else
                                   "You don't follow any shows yet. Search for one and press Follow.")
-        self.stack.setCurrentWidget(self.pages[key])
+        elif key == "lyrics":
+            self.lyrics_page.set_colour(self.now_colour)
+        self._show_page(self.pages[key])
+
+    def _home_chip(self, key: str) -> None:
+        for k, c in self.home_chips.items():
+            c.setChecked(k == key)
+        if key in ("podcasts", "radio"):
+            self.home_chips["all"].setChecked(True)
+            self.home_chips[key].setChecked(False)
+            self.go(key)
+            return
+        self.home_filter = key
+        self._fill_home()
+
+    def mixes(self) -> list[Track]:
+        """Your mixes: one per artist you play most, with that artist first and others you like mixed in."""
+        top = [t for t in self.lib.most_played(150) if t.artist and t.source in ("online", "local", "archive")]
+        by: dict[str, list[Track]] = {}
+        for t in top:
+            by.setdefault(t.artist, []).append(t)
+        artists = list(by)[:6]
+        out = []
+        for n, a in enumerate(artists, 1):
+            others = [x for x in artists if x != a][:2]
+            sub = ", ".join([a] + others) + (" and more" if len(by) > 1 else "")
+            out.append(Track("mix", f"mix:{n}", f"Your Mix {n}", a, "", 0, "",
+                             {"folder": True, "sub": sub, "n": n,
+                              "songs": [t.to_dict() for t in by[a]] + [t.to_dict() for t in top if t.artist != a][:20]}))
+        return out if len(top) >= 3 else []
+
+    def _fill_home(self) -> None:
+        music_only = getattr(self, "home_filter", "all") == "music"
+        recent, top = self.lib.recent(20), self.lib.most_played(20)
+        self.recent_cards.set_tracks(recent)
+        self.top_cards.set_tracks(top)
+        mixes = self.mixes()
+        self.shelves["mixes"][1].set_tracks(mixes, subtitle=lambda t: t.extra.get("sub", ""),
+                                            pictures=lambda t, s: mix_tile(s, t.extra.get("n", 1), name_colour(t.artist)))
+        artists = []
+        seen = set()
+        for t in self.lib.most_played(80):
+            if t.artist and t.artist not in seen and t.source in ("online", "local", "archive"):
+                seen.add(t.artist)
+                artists.append(Track("artist", t.artist, t.artist, "", "", 0, t.art, {"folder": True, "sub": "Artist"}))
+        self.shelves["artists"][1].set_tracks(artists[:10], subtitle=lambda t: "Artist")
+        shows = self.followed()
+        self.shelves["shows"][1].set_tracks(shows)
+        for key, items in (("recent", recent), ("top", top), ("mixes", mixes), ("artists", artists)):
+            self.shelves[key][0].setVisible(bool(items))
+        self.shelves["shows"][0].setVisible(bool(shows) and not music_only)
+        self.home_empty.setVisible(not recent)
+        # quick picks at the top
+        tiles = []
+
+        def tile(title: str, pix_fn, open_fn, play_fn):
+            t = Tile(title)
+            pix_fn(t)
+            t.clicked.connect(open_fn)
+            t.play.connect(play_fn)
+            tiles.append(t)
+        tile("Liked songs", lambda t: t.set_pixmap(liked_tile(56)), lambda: self.go("liked"), lambda: self.play_key("liked"))
+        for pid, name, _n in self.lib.playlists()[:3]:
+            songs = self.lib.playlist(pid)
+
+            def pix(t, songs=songs, name=name):
+                if songs:
+                    self.art.get(songs[0], 56, t.set_pixmap)
+                else:
+                    t.set_pixmap(gradient_tile(56, name_colour(name).name(), "#202020", "music"))
+            tile(name, pix, lambda pid=pid: self.go(f"pl:{pid}"), lambda pid=pid: self.play_key(f"pl:{pid}"))
+        for m in mixes[:2]:
+            tile(m.title, lambda t, m=m: t.set_pixmap(mix_tile(56, m.extra["n"], name_colour(m.artist))),
+                 lambda m=m: self.open_folder(m), lambda m=m: self.open_folder(m, play=True))
+        if not music_only:
+            for s in shows[:2]:
+                tile(s.title, lambda t, s=s: self.art.get(s, 56, t.set_pixmap), lambda s=s: self.open_folder(s),
+                     lambda s=s: self.open_folder(s, play=True))
+        seen = set()
+        for i, t in enumerate(recent):
+            if len(tiles) >= 8:
+                break
+            if t.key in seen:
+                continue
+            seen.add(t.key)
+            tile(t.title, lambda w, t=t: self.art.get(t, 56, w.set_pixmap),
+                 lambda i=i: self.play_list(recent, i), lambda i=i: self.play_list(recent, i))
+        self.tiles.set_tiles(tiles[:8])
+        glow = self.pages["home"].glow
+        if recent:
+            self.art.get(recent[0], 64, lambda pix: glow.set_colour(dominant(pix, recent[0].title)))
+
+    def show_all(self, key: str) -> None:
+        """"Show all" on a home shelf: the whole list as songs."""
+        self._remember(("all", key))
+        self.page_key = "playlist"
+        w = self.pages["playlist"]
+        if key == "shows":
+            self.go("podcasts")
+            return
+        tracks = self.lib.recent(100) if key == "recent" else self.lib.most_played(100)
+        self._fill(w, "Your music", "Recently played" if key == "recent" else "Your top songs", tracks,
+                   cover=gradient_tile(196, "#c2185b", "#3a1c71", "smart-most" if key == "top" else "smart-lately"))
+        self._show_page(w)
+
+    def open_item(self, t: Track, play: bool = False) -> None:
+        if t.source == "artist":
+            self.open_artist(t.ref)
+            if play:
+                self.song_radio(Track("online", "", "", t.ref, "", 0, "", {}))
+        else:
+            self.open_folder(t, play=play)
+
+    def tracks_for(self, key: str) -> list[Track]:
+        if key == "liked":
+            return self.lib.liked()
+        if key.startswith("pl:"):
+            return self.lib.playlist(int(key[3:]))
+        if key.startswith("smart:"):
+            return self.lib.smart(key[6:], self.local)
+        if key == "files":
+            return list(self.local)
+        if key == "downloads":
+            return scan([downloads_dir()])
+        return []
+
+    def play_key(self, key: str) -> None:
+        """Play a whole collection from Your Library or a quick-pick tile."""
+        if key.startswith(("show:", "artist:")):
+            self.go(key)
+            if key.startswith("artist:"):
+                self.song_radio(Track("online", "", "", key[7:], "", 0, "", {}))
+            return
+        tracks = self.tracks_for(key)
+        if not tracks:
+            self._status("Nothing to play there yet.")
+            return
+        names = {"liked": "Liked songs", "files": "Your files", "downloads": "Downloads"}
+        name = names.get(key) or (self.lib.playlist_name(int(key[3:])) if key.startswith("pl:")
+                                  else dict((k, t) for k, t, _i in SMART).get(key[6:], ""))
+        self._set_context(key, name)
+        self.play_list(tracks, 0, shuffle=self.queue.shuffle, keep_context=True)
+
+    def _open_key(self, key: str) -> None:
+        if key:
+            self.go(key)
+
+    def _play_page(self, w) -> None:
+        """The big play button: pause if this page is what's playing, otherwise play it from the top."""
+        mine = self._page_context() == self.context_key
+        if mine and self.player.track:
+            self.player.toggle()
+            return
+        tracks = [t for t in w.list.tracks if not t.extra.get("folder")]
+        if tracks:
+            self.play_list(tracks, 0, shuffle=self.queue.shuffle)
+
+    def _page_context(self) -> str:
+        if self.page_key == "folder" and self.folder_track is not None:
+            return "folder:" + self.folder_track.key
+        if self.page_key == "artist":
+            return "artist:" + self.artist_name
+        return self.page_key
+
+    def _set_context(self, key: str, name: str, arg=None) -> None:
+        self.context_key, self.context_name, self.context_arg = key, name, arg
+        self.npv_context.setText(name or "Now playing")
+
+    def open_context(self) -> None:
+        """Clicking the song title (or "Playing from") goes back to where the music came from."""
+        k, arg = self.context_key, self.context_arg
+        if not k:
+            return
+        if k.startswith("folder:") and arg is not None:
+            self.open_folder(arg)
+        elif k.startswith("artist:"):
+            self.open_artist(k[7:])
+        elif k in self.pages or k.startswith(("pl:", "smart:")):
+            self.go(k)
+
+    def _page_menu(self, w, btn) -> None:
+        m = QMenu(self)
+        tracks = [t for t in w.list.tracks if not t.extra.get("folder")]
+        if tracks:
+            m.addAction("Add to queue", lambda: (self.queue.add(tracks), self._after_add(tracks, "queue")))
+            sub = m.addMenu("Add to playlist")
+            sub.addAction("New playlist…", lambda: self.new_playlist(tracks))
+            for pid, name, _n in self.lib.playlists():
+                sub.addAction(name, lambda pid=pid, name=name: (self.lib.add(pid, tracks), self.refresh_playlists(),
+                                                                 self._status(f"Added to “{name}”.")))
+            m.addAction("Save as a playlist file (.m3u)…", lambda: self.save_m3u(w.title_label.text(), tracks))
+        if self.page_key.startswith("pl:"):
+            pid = int(self.page_key[3:])
+            m.addSeparator()
+            m.addAction("Rename…", lambda: self._rename(pid))
+            m.addAction("Delete playlist", lambda: self._delete(pid))
+        if not m.isEmpty():
+            m.exec(btn.mapToGlobal(btn.rect().bottomLeft()))
 
     def refresh_local(self) -> None:
         self.pages["files"].info.setText("Looking for music files…")
@@ -1226,13 +2085,13 @@ class MusicWindow(QMainWindow):
 
     def _show_local(self) -> None:
         w = self.pages["files"]
-        w.list.set_tracks(self.local)
         where = ", ".join(str(f) for f in self.folders)
-        w.info.setText(f"{len(self.local)} songs in {where}." if self.local else
-                       f"No music files found in {where}. Choose folders to add more.")
+        self._fill(w, "On this PC", "Your files", self.local, cover=gradient_tile(196, "#1e3264", "#0d1530", "folder"),
+                   empty=f"No music files found in {where}. Choose folders to add more.")
+        if self.local:
+            w.header.meta.setText(f"{len(self.local)} songs in {where}")
 
     def choose_folders(self) -> None:
-        from PySide6.QtWidgets import QFileDialog
         d = QFileDialog.getExistingDirectory(self, "Add a music folder", str(music_dir()))
         if not d:
             return
@@ -1244,7 +2103,49 @@ class MusicWindow(QMainWindow):
         self.refresh_local()
 
     # ------------------------------------------------------------ searching
-    def search(self, text: str) -> None:
+    def _typed(self, text: str) -> None:
+        if self.page_key != "search":
+            self.go("search")
+        if text.strip():
+            self.search_timer.start()
+        else:
+            self.search_timer.stop()
+            self._search_mode()
+
+    def _search_mode(self) -> None:
+        has = bool(self.search_box.text().strip())
+        self.search_browse.setVisible(not has)
+        self.search_results.setVisible(has)
+        if not has:
+            while self.recent_row.count():
+                it = self.recent_row.takeAt(0)
+                if it.widget():
+                    it.widget().deleteLater()
+            recent = self.lib.get("recent_searches", []) or []
+            for q in recent[:8]:
+                c = Chip(q)
+                c.setCheckable(False)
+                c.clicked.connect(lambda _=False, q=q: self.search(q))
+                self.recent_row.addWidget(c)
+            self.recent_row.addStretch()
+            self.recent_box.setVisible(bool(recent))
+
+    def browse(self, name: str, tag: str) -> None:
+        if name == "Podcasts":
+            self.go("podcasts")
+        elif name == "Radio":
+            self.go("radio")
+        elif name == "Your files":
+            self.go("files")
+        elif name == "Free albums":
+            self.search("full album")
+        elif self.youtube_on():
+            self.search(f"{name} hits" if name not in ("Focus", "Sleep", "Chill", "Workout") else f"{name.lower()} music")
+        else:
+            self.go("radio")
+            self.radio_search(tag=tag)
+
+    def search(self, text: str, typed: bool = False) -> None:
         text = text.strip()
         if not text:
             return
@@ -1252,10 +2153,15 @@ class MusicWindow(QMainWindow):
             self.import_playlist(text)
             return
         self.go("search")
-        self.search_box.setText(text)
+        if self.search_box.text().strip() != text:
+            self.search_box.setText(text)
+        self._search_mode()
+        if not typed or len(text) >= 3:
+            recent = [q for q in (self.lib.get("recent_searches", []) or []) if q.lower() != text.lower()]
+            self.lib.set("recent_searches", [text] + recent[:9])
         low = text.lower()
         mine = [t for t in self.local if low in f"{t.title} {t.artist} {t.album}".lower()][:10]
-        self.search_list.set_tracks(mine)
+        self._show_results(mine)
         self.search_info.setText("Searching…")
         got = {"yt": [] if self.youtube_on() else None, "archive": None, "errors": []}
         if not self.youtube_on():
@@ -1265,7 +2171,7 @@ class MusicWindow(QMainWindow):
             if self.search_box.text().strip() != text:
                 return
             yt, ar = got["yt"] or [], got["archive"] or []
-            self.search_list.set_tracks(mine + yt + ar)
+            self._show_results(mine + yt + ar)
             waiting = (self.youtube_on() and got.get("yt_done") is None) or got["archive"] is None
             parts = []
             if mine:
@@ -1297,6 +2203,30 @@ class MusicWindow(QMainWindow):
         if self.youtube_on():
             self.jobs.run(self.online.search, yt_done, text)
         self.jobs.run(self.archive.search, ar_done, text)
+
+    def _play_top(self, play: bool) -> None:
+        """The top search result: a song plays (with the other songs after it); an album opens."""
+        if not self.search_list.tracks:
+            return
+        best = self.search_list.tracks[0]
+        if best.extra.get("folder"):
+            self.open_folder(best, play=play)
+        else:
+            songs = [t for t in self.search_list.tracks if not t.extra.get("folder")]
+            self.play_list(songs, 0)
+
+    def _show_results(self, tracks: list[Track]) -> None:
+        self.search_list.set_tracks(tracks)
+        songs = [t for t in tracks if not t.extra.get("folder")]
+        self.top_songs.set_tracks(songs[:4])
+        best = tracks[0] if tracks else None
+        self.top_result.setVisible(best is not None)
+        if best is not None:
+            self.top_title.setText(best.title)
+            kind = "Album" if best.extra.get("folder") else "Song"
+            self.top_sub.setText(f"{kind} • {best.artist or WHERE.get(best.source, '')}")
+            self.art.get(best, 96, self.top_art.setPixmap)
+        self._mark_playing()
 
     def import_playlist(self, url: str = "") -> None:
         if not url:
@@ -1357,22 +2287,42 @@ class MusicWindow(QMainWindow):
             self.pod_info.setText(f"{len(res)} shows. Double-click one to see its episodes." if res else "No shows found.")
         self.jobs.run(self.pods.search, done, text)
 
-    def open_folder(self, folder: Track) -> None:
-        """Show the songs in an Internet Archive album, or the episodes of a podcast."""
+    def open_folder(self, folder: Track, play: bool = False) -> None:
+        """Show the songs in an album, a podcast's episodes or a daily mix (and play them if asked)."""
+        self._remember(("folder", folder))
         self.folder_track = folder
         self.page_key = "folder"
         w = self.pages["folder"]
-        w.title_label.setText(folder.title)
-        w.list.set_tracks([])
-        w.info.setText("Loading…")
         pod = folder.source == "podcast"
+        kind = {"podcast": "Podcast", "online": "Playlist", "mix": "Made for you", "local": "Album",
+                "archive": "Album"}.get(folder.source, "Album")
+        cover = mix_tile(196, folder.extra.get("n", 1), name_colour(folder.artist)) if folder.source == "mix" else None
+        self._fill(w, kind, folder.title, [], meta=folder.extra.get("sub") or folder.artist, cover=cover, first_art=False)
+        if cover is None:
+            w.header.set_cover(placeholder(196, "podcast" if pod else "album"), name_colour(folder.title))
+            if folder.art:
+                self.art.get(folder, 196, lambda pix, f=folder: self.folder_track is f and w.header.set_cover(pix))
+        w.info.setText("Loading…")
         self.sub_btn.setVisible(True)
         self._show_follow()
-        self.stack.setCurrentWidget(w)
+        self._show_page(w)
         if folder.source == "online":
             fn = lambda f: self.online.playlist(f.extra.get("url") or f.ref)[1]
         elif folder.source == "local":
             fn = lambda f: [t for t in self.local if t.album == f.album and (not f.artist or t.artist == f.artist)]
+        elif folder.source == "mix":
+            songs = [Track.from_dict(d) for d in folder.extra.get("songs", [])]
+            yt = self.youtube_on()
+
+            def fn(f, songs=songs, yt=yt):
+                out = list(songs)
+                if yt and songs:
+                    try:
+                        have = {t.key for t in out}
+                        out += [t for t in self.online.radio(songs[0]) if t.key not in have][:20]
+                    except Exception:
+                        pass
+                return out
         else:
             fn = self.pods.open if pod else self.archive.open
 
@@ -1386,10 +2336,20 @@ class MusicWindow(QMainWindow):
             if pod and res and folder.title == "Podcast":
                 folder.title, folder.artist, folder.art = res[0].album, res[0].artist, res[0].art
                 w.title_label.setText(folder.title)
+            head = w.header
             w.list.set_tracks(res)
-            about = {"podcast": f"{len(res)} episodes, newest first.", "archive":
-                     "Free to play and download, from the Internet Archive."}.get(folder.source, f"{len(res)} songs.")
-            w.info.setText(about if res else "Nothing to play here.")
+            about = {"podcast": f"{folder.artist + ' • ' if folder.artist else ''}{len(res)} episodes, newest first",
+                     "archive": f"{folder.artist + ' • ' if folder.artist else ''}{len(res)} songs • free to play and "
+                                f"download, from the Internet Archive",
+                     "mix": f"{folder.extra.get('sub', '')} • {len(res)} songs"}.get(
+                folder.source, f"{folder.artist + ' • ' if folder.artist else ''}{len(res)} songs")
+            head.meta.setText(about)
+            w.info.setText("" if res else "Nothing to play here.")
+            if not folder.art and res and folder.source != "mix":
+                self.art.get(res[0], 196, lambda pix, f=folder: self.folder_track is f and head.set_cover(pix))
+            self._mark_playing()
+            if play and res:
+                self.play_list(res, 0, shuffle=self.queue.shuffle)
         self.jobs.run(fn, done, folder)
 
     def _show_follow(self) -> None:
@@ -1398,11 +2358,12 @@ class MusicWindow(QMainWindow):
             return
         if f.source == "podcast":
             on = any(t.ref == f.ref for t in self.followed())
-            self.sub_btn.setText("✓  Following" if on else "＋  Follow")
-        elif f.source == "local":
+            self.sub_btn.setText("Following" if on else "Follow")
+            self.sub_btn.setToolTip("Stop following" if on else "Follow this show")
+        elif f.source in ("local", "mix"):
             self.sub_btn.setVisible(False)
         else:
-            self.sub_btn.setText("＋  Save as playlist")
+            self.sub_btn.setText("Save to Your Library")
 
     def toggle_follow(self) -> None:
         f = self.folder_track
@@ -1412,31 +2373,40 @@ class MusicWindow(QMainWindow):
             shows = self.followed()
             if any(t.ref == f.ref for t in shows):
                 shows = [t for t in shows if t.ref != f.ref]
-                self._status(f"Stopped following {f.title}.")
+                self._status(f"Removed {f.title} from Your Library.")
             else:
                 shows.append(Track("podcast", f.ref, f.title, f.artist, f.album, 0, f.art, {"folder": True}))
-                self._status(f"Following {f.title}. Find it under Podcasts.")
+                self._status(f"Following {f.title}. It's in Your Library.")
             self.lib.set("podcasts", [t.to_dict() for t in shows])
             self._show_follow()
+            self.refresh_playlists()
         else:
             tracks = self.pages["folder"].list.tracks
             if tracks:
                 self.lib.new_playlist(f.title, tracks)
                 self.refresh_playlists()
-                self._status(f"Saved “{f.title}” as a playlist.")
+                self._status(f"Saved “{f.title}” to Your Library.")
 
     # ------------------------------------------------------------ playing
-    def play_list(self, tracks: list, index: int, shuffle: bool | None = None) -> None:
+    def play_list(self, tracks: list, index: int, shuffle: bool | None = None, keep_context: bool = False) -> None:
         if not tracks:
             return
         if shuffle is None and 0 <= index < len(tracks) and tracks[index].extra.get("folder"):
-            self.open_folder(tracks[index])
+            self.open_item(tracks[index])
             return
         pick = tracks[index] if 0 <= index < len(tracks) else None
         tracks = [t for t in tracks if not t.extra.get("folder")]
         if not tracks:
             return
         index = tracks.index(pick) if pick in tracks else 0
+        if not keep_context:
+            key = self._page_context()
+            cur = self.stack.currentWidget()
+            name = {"home": "Home", "search": "Search results", "radio": "Radio", "podcasts": "Podcasts",
+                    "lyrics": self.context_name}.get(key)
+            if name is None:
+                name = cur.title_label.text() if hasattr(cur, "title_label") else ""
+            self._set_context(key, name or "Your music", self.folder_track if key.startswith("folder:") else None)
         if shuffle is not None:
             self.shuffle_btn.setChecked(shuffle)
         t = self.queue.play(list(tracks), index if shuffle is not True else self.queue.rng.randrange(len(tracks)))
@@ -1499,7 +2469,8 @@ class MusicWindow(QMainWindow):
     def _volume(self, v: int) -> None:
         self.player.set_volume(v / 100)
         self.lib.set("volume", v / 100)
-        self.vol_icon.setPixmap(pixmap("volume-off" if v == 0 else "volume", DIM, 18))
+        self.vol_icon.setIcon(icon("volume-off" if v == 0 else "volume", DIM, TEXT))
+        self.vol_icon.setToolTip("Unmute" if v == 0 else "Mute")
         self.mpris.update(volume=v / 100)
 
     def _seek_done(self) -> None:
@@ -1510,15 +2481,14 @@ class MusicWindow(QMainWindow):
 
     def _on_track(self, t: Track) -> None:
         self.now_title.setText(t.title)
-        if t.artist and t.source in ("online", "local", "archive"):
-            self.now_artist.setText(f"<a href='artist' style='color:{DIM}; text-decoration:none'>{escape(t.artist)}</a>")
-            self.now_artist.setToolTip(f"Go to {t.artist}")
-        else:
-            self.now_artist.setText(escape(t.artist or {"radio": "Live radio", "local": "On this PC"}.get(t.source, "")))
-            self.now_artist.setToolTip("")
-        self.setWindowTitle(f"{t.title} — {t.artist} · {APP}" if t.artist else f"{t.title} · {APP}")
-        self.art.get(t, 60, self.now_art.setPixmap)
-        self.like_btn.setChecked(self.lib.is_liked(t))
+        self.now_title.set_clickable(bool(self.context_key))
+        link = bool(t.artist) and t.source in ("online", "local", "archive")
+        self.now_artist.setText(t.artist or {"radio": "Live radio", "local": "On this PC"}.get(t.source, ""))
+        self.now_artist.set_clickable(link)
+        self.setWindowTitle(f"{t.title} • {t.artist}" if t.artist else f"{t.title} · {APP}")
+        self.art.get(t, 56, self.now_art.setPixmap)
+        liked = self.lib.is_liked(t)
+        self.like_btn.setChecked(liked)
         self.like_btn.setIcon(self._heart_icon())
         self.dl_btn.setEnabled(t.source in SAVABLE)
         live = t.source == "radio" or t.extra.get("live")
@@ -1534,6 +2504,27 @@ class MusicWindow(QMainWindow):
         self.mpris.set_track(t, t.duration, art)
         if self.autoplay_on() and self.youtube_on() and len(upcoming) < 2 and t.source != "radio" and not self.queue.repeat == ALL:
             self.extend_with_radio(t)
+        # now playing panel
+        self.npv_context.setText(self.context_name or "Now playing")
+        self.npv_title.setText(t.title)
+        self.npv_artist.setText(t.artist or WHERE.get(t.source, ""))
+        self.npv_artist.set_clickable(link)
+        self.npv_artist_card.setVisible(link)
+        self.npv_artist_name.setText(t.artist)
+        self.npv_like.setIcon(icon("heart-filled" if liked else "heart", ACCENT if liked else DIM, TEXT))
+        self.art.get(t, 306, self.npv_cover.setPixmap)
+        self._show_artist_follow()
+
+        def colour(pix, key=t.key):
+            if self.player.track and self.player.track.key == key:
+                self.now_colour = dominant(pix, t.title)
+                self.lyrics_page.set_colour(self.now_colour)
+                if self.views.currentWidget() is self.full:
+                    self.full.sync()
+        self.art.get(t, 64, colour)
+        self._mark_playing()
+        if self.views.currentWidget() is self.full:
+            self.full.sync()
 
     def _on_position(self, sec: float, dur: float) -> None:
         self.mpris.state["position"] = sec
@@ -1547,6 +2538,8 @@ class MusicWindow(QMainWindow):
             i = line_at(self.lyric_lines, sec)
             if i != self.lyric_at:
                 self._highlight(i)
+        if self.views.currentWidget() is self.full:
+            self.full.position(sec, dur)
 
     # ------------------------------------------------------------ sound
     def sound(self) -> dict:
@@ -1697,20 +2690,17 @@ class MusicWindow(QMainWindow):
     def open_artist(self, name: str) -> None:
         if not name:
             return
+        self._remember(("artist", name))
         self.artist_name = name
         self.page_key = "artist"
         w = self.pages["artist"]
-        w.title_label.setText(name)
-        w.list.set_tracks([])
+        self._fill(w, "Artist", name, [], meta="", first_art=False)
         self.artist_albums.set_tracks([])
         self.artist_albums.hide()
         self.artist_albums_label.hide()
         w.info.setText("Loading…")
-        for b in self.navs.values():
-            b.setAutoExclusive(False)
-            b.setChecked(False)
-            b.setAutoExclusive(True)
-        self.stack.setCurrentWidget(w)
+        self._show_artist_follow()
+        self._show_page(w)
         low = name.lower()
         mine = [t for t in self.local if low in (t.artist or "").lower()]
         albums: dict[str, Track] = {}
@@ -1718,6 +2708,10 @@ class MusicWindow(QMainWindow):
             if t.album and t.album not in albums:
                 albums[t.album] = Track("local", f"album:{t.album}", t.album, t.artist, t.album, 0, t.art, {"folder": True})
         local_albums = list(albums.values())
+        plays = {t.key: i for i, t in enumerate(self.lib.most_played(300))}
+        pic = next((t for t in mine + self.lib.most_played(200) if t.artist == name and t.art), None)
+        if pic is not None:
+            self.art.get(pic, 196, lambda pix: self.artist_name == name and w.header.set_cover(pix))
 
         yt = self.youtube_on()           # read here: the library can only be used on this thread
 
@@ -1739,13 +2733,71 @@ class MusicWindow(QMainWindow):
                 return
             res = res or {"songs": [], "albums": []}
             songs = mine + [t for t in res["songs"] if t.key not in {m.key for m in mine}]
+            songs.sort(key=lambda t: plays.get(t.key, 10_000))     # the ones you play most first, like "Popular"
             al = local_albums + res["albums"]
             w.list.set_tracks(songs)
+            w.header.meta.setText(f"{len(songs)} song{'s' if len(songs) != 1 else ''}" +
+                                  (f" • {len(al)} album{'s' if len(al) != 1 else ''}" if al else ""))
             self.artist_albums.set_tracks(al)
             self.artist_albums.setVisible(bool(al))
             self.artist_albums_label.setVisible(bool(al))
             w.info.setText("" if songs or al else (friendly(err) if err else f"Nothing found for {name}."))
+            if pic is None and songs:
+                self.art.get(songs[0], 196, lambda pix: self.artist_name == name and w.header.set_cover(pix))
+            self._mark_playing()
         self.jobs.run(find, done, name)
+
+    def followed_artists(self) -> list[dict]:
+        return list(self.lib.get("artists", []) or [])
+
+    def follow_artist(self, name: str) -> None:
+        if not name:
+            return
+        arts = self.followed_artists()
+        if any(a.get("name") == name for a in arts):
+            arts = [a for a in arts if a.get("name") != name]
+            self._status(f"Stopped following {name}.")
+        else:
+            pic = next((t.art for t in self.lib.most_played(200) + self.local if t.artist == name and t.art), "")
+            if not pic and self.page_key == "artist" and self.pages["artist"].list.tracks:
+                pic = self.pages["artist"].list.tracks[0].art
+            arts.append({"name": name, "art": pic})
+            self._status(f"Following {name}. They're in Your Library.")
+        self.lib.set("artists", arts)
+        self._show_artist_follow()
+        self.refresh_playlists()
+
+    def _show_artist_follow(self) -> None:
+        names = {a.get("name") for a in self.followed_artists()}
+        self.artist_follow.setText("Following" if self.artist_name in names else "Follow")
+        t = self.player.track
+        self.npv_follow.setText("Following" if t and t.artist in names else "Follow")
+
+    def _on_playing(self, on: bool) -> None:
+        self.play_btn.setIcon(icon("pause" if on else "play", "#111111"))
+        self.mpris.update(status="Playing" if on else ("Paused" if self.player.track else "Stopped"))
+        self._mark_playing()
+        self.full.play.set_playing(on)
+
+    def _mark_playing(self) -> None:
+        """Show which song is playing in every list (orange title, bars), and pause on the page's play button."""
+        t = self.player.track
+        key = t.key if t else ""
+        on = self.player.is_playing() if t else False
+        for lst in self.findChildren(TrackList):
+            lst.set_current(key, on)
+        here = self._page_context()
+        for w in self.pages.values():
+            head = getattr(w, "header", None)
+            if head is not None:
+                head.play.set_playing(on and w is self.stack.currentWidget() and here == self.context_key)
+        for i in range(self.pl_list.count()):
+            it = self.pl_list.item(i)
+            k = it.data(Qt.UserRole)
+            ctx = self.context_key
+            if ctx.startswith("folder:") and self.context_arg is not None and self.context_arg.source == "podcast":
+                ctx = "show:" + self.context_arg.ref
+            it.setData(TwoLineDelegate.PLAYING, bool(t) and on and k == ctx)
 
     # ------------------------------------------------------------ desktop media controls (MPRIS)
     def _remote(self, cmd: str, arg) -> None:
@@ -1791,26 +2843,16 @@ class MusicWindow(QMainWindow):
             self.close()
 
     def _status(self, msg: str) -> None:
-        if msg:
-            self.statusBar().showMessage(msg, 0 if msg.endswith("…") else 6000)
-        else:
-            self.statusBar().clearMessage()
+        self.toast.bottom = 96
+        self.toast.show_text(msg, 0 if msg.endswith("…") else 3500)
 
     # ------------------------------------------------------------ lyrics and queue panel
-    def _panel(self, tab: int, on: bool) -> None:
-        other = self.queue_btn if tab == 0 else self.lyrics_btn
-        if on:
-            other.blockSignals(True)
-            other.setChecked(False)
-            other.blockSignals(False)
-            self.tabs.setCurrentIndex(tab)
-            self.right.show()
-        else:
-            self.right.hide()
-
     def _load_lyrics(self, t: Track) -> None:
         self.lyric_lines, self.lyric_at = [], -1
         self.lyric_view.clear()
+        self.npv_lyrics.setText("")
+        self.npv_lyrics_card.setVisible(False)
+        self.full.show_lines([], -1)
         if t.source in ("radio", "podcast"):
             self._lyric_message("Lyrics aren't available for radio and podcasts.")
             return
@@ -1831,17 +2873,27 @@ class MusicWindow(QMainWindow):
                 self.lyric_lines = res["synced"]
                 for _sec, line in self.lyric_lines:
                     it = QListWidgetItem(line or "♪")
-                    it.setForeground(QColor(DIM))
+                    it.setForeground(QColor(0, 0, 0, 170))
                     f = QFont()
-                    f.setPixelSize(19)
+                    f.setPixelSize(30)
                     f.setBold(True)
                     it.setFont(f)
                     self.lyric_view.addItem(it)
                 self._lyric_message("Lyrics from LRCLIB · click a line to jump to it", top=False)
+                self.npv_lyrics_card.setVisible(True)
+                self._highlight(-1)
             else:
+                f = QFont()
+                f.setPixelSize(26)
+                f.setBold(True)
                 for line in res.get("plain", "").splitlines():
-                    self.lyric_view.addItem(line)
+                    it = QListWidgetItem(line)
+                    it.setFont(f)
+                    self.lyric_view.addItem(it)
                 self._lyric_message("These lyrics aren't synced. Lyrics from LRCLIB", top=False)
+                plain = [l for l in res.get("plain", "").splitlines() if l.strip()][:4]
+                self.npv_lyrics.setText("<br>".join(escape(l) for l in plain))
+                self.npv_lyrics_card.setVisible(bool(plain))
         self.jobs.run(self.lyr.find, done, t)
 
     def _lyric_message(self, text: str, top: bool = True) -> None:
@@ -1854,13 +2906,24 @@ class MusicWindow(QMainWindow):
             self.lyric_view.addItem(it)
 
     def _highlight(self, i: int) -> None:
-        if 0 <= self.lyric_at < self.lyric_view.count():
-            self.lyric_view.item(self.lyric_at).setForeground(QColor(DIM))
         self.lyric_at = i
+        for j in range(min(len(self.lyric_lines), self.lyric_view.count())):
+            it = self.lyric_view.item(j)
+            if j < i:
+                it.setForeground(QColor(255, 255, 255, 150))
+            elif j == i:
+                it.setForeground(QColor(TEXT))
+            else:
+                it.setForeground(QColor(0, 0, 0, 170))
         if 0 <= i < len(self.lyric_lines):
-            it = self.lyric_view.item(i)
-            it.setForeground(QColor(TEXT))
-            self.lyric_view.scrollToItem(it, QAbstractItemView.PositionAtCenter)
+            self.lyric_view.scrollToItem(self.lyric_view.item(i), QAbstractItemView.PositionAtCenter)
+        lines = []
+        for j in range(max(0, i), min(len(self.lyric_lines), max(0, i) + 4)):
+            text = escape(self.lyric_lines[j][1] or "♪")
+            lines.append(f"<span style='font-size:17px; font-weight:700; color:{TEXT if j == i else DIM}'>{text}</span>")
+        self.npv_lyrics.setText("<br>".join(lines))
+        if self.views.currentWidget() is self.full:
+            self.full.show_lines(self.lyric_lines, i)
 
     def _lyric_clicked(self, it: QListWidgetItem) -> None:
         i = self.lyric_view.row(it)
@@ -1868,16 +2931,42 @@ class MusicWindow(QMainWindow):
             self.player.seek(self.lyric_lines[i][0])
 
     def _show_queue(self) -> None:
+        self.queue_now.clear()
+        cur = self.player.track or self.queue.current
+        if cur:
+            it = QListWidgetItem(f"{cur.title}\n{cur.artist or WHERE.get(cur.source, '')}")
+            it.setData(TwoLineDelegate.PLAYING, True)
+            self.queue_now.addItem(it)
+            self.art.get(cur, 44, lambda pix, it=it: self._item_icon(it, pix))
         self.queue_view.clear()
-        for t in self.queue.upcoming()[:200]:
-            it = QListWidgetItem(f"{t.title}\n{t.artist}" if t.artist else t.title)
+        up = self.queue.upcoming()
+        for t in up[:200]:
+            it = QListWidgetItem(f"{t.title}\n{t.artist or WHERE.get(t.source, '')}")
             self.queue_view.addItem(it)
-            self.art.get(t, 36, lambda pix, it=it: it.setIcon(QIcon(pix)))
+            self.art.get(t, 44, lambda pix, it=it: self._item_icon(it, pix))
+        self.queue_label.setText(f"Next from: {self.context_name}" if self.context_name and up else "Next up")
         if not self.queue_view.count():
             it = QListWidgetItem("Nothing up next. Right-click a song and choose Add to queue.")
             it.setFlags(Qt.NoItemFlags)
-            it.setForeground(QColor(DIM))
             self.queue_view.addItem(it)
+        nxt = up[0] if up else None
+        self.npv_next.setText(f"{nxt.title} • {nxt.artist}" if nxt and nxt.artist else (nxt.title if nxt else "Nothing up next"))
+        self.npv_next_card.setVisible(nxt is not None)
+        if nxt is not None:
+            self.art.get(nxt, 48, self.npv_next_art.setPixmap)
+
+    @staticmethod
+    def _item_icon(it: QListWidgetItem, pix: QPixmap) -> None:
+        try:
+            it.setIcon(QIcon(pix))
+        except RuntimeError:
+            pass
+
+    def _queue_dragged(self, _parent, start: int, _end: int, _dest, row: int) -> None:
+        """Songs dragged up or down in the queue."""
+        to = row if row < start else row - 1
+        self.queue.move_upcoming(start, max(0, to))
+        QTimer.singleShot(0, self._show_queue)
 
     def _queue_menu(self, pos) -> None:
         it = self.queue_view.itemAt(pos)
@@ -1896,7 +2985,8 @@ class MusicWindow(QMainWindow):
     def fill_menu(self, menu: QMenu, tracks: list, index: int) -> None:
         one = tracks[0]
         if one.extra.get("folder"):
-            menu.addAction(icon("album", TEXT), "Open", lambda: self.open_folder(one))
+            menu.addAction(icon("album", TEXT), "Open", lambda: self.open_item(one))
+            menu.addAction(icon("play", TEXT), "Play", lambda: self.open_item(one, True))
             return
         menu.addAction("Play next", lambda: (self.queue.add_next(tracks), self._after_add(tracks, "next")))
         menu.addAction("Add to queue", lambda: (self.queue.add(tracks), self._after_add(tracks, "queue")))
@@ -1946,8 +3036,14 @@ class MusicWindow(QMainWindow):
         if self.player.track and self.player.track.key in {t.key for t in tracks}:
             self.like_btn.setChecked(on)
             self.like_btn.setIcon(self._heart_icon())
+            self.npv_like.setIcon(icon("heart-filled" if on else "heart", ACCENT if on else DIM, TEXT))
+            if self.views.currentWidget() is self.full:
+                self.full.sync()
         if self.page_key == "liked":
             self.go("liked")
+        for lst in self.findChildren(TrackList):
+            lst.viewport().update()
+        self.refresh_playlists()
         self._status("Added to Liked songs." if on else "Removed from Liked songs.")
 
     def _heart_icon(self) -> QIcon:
@@ -1962,12 +3058,67 @@ class MusicWindow(QMainWindow):
         self._like_many([t], not self.lib.is_liked(t))
 
     def refresh_playlists(self) -> None:
+        """Fill Your Library: Liked songs first, then playlists, mixes, artists, shows and this PC."""
         self.pl_list.clear()
-        for pid, name, n in self.lib.playlists():
-            it = QListWidgetItem(f"{name}")
-            it.setToolTip(f"{n} songs")
-            it.setData(Qt.UserRole, pid)
+        f = self.lib_filter
+
+        def add(key: str, text: str, pic, cat: str) -> None:
+            if f and cat != f:
+                return
+            it = QListWidgetItem(text)
+            it.setData(Qt.UserRole, key)
+            it.setToolTip(text.replace("\n", " • "))
             self.pl_list.addItem(it)
+            if isinstance(pic, QPixmap):
+                it.setIcon(QIcon(pic))
+            elif isinstance(pic, Track):
+                it.setIcon(QIcon(placeholder(48)))
+                self.art.get(pic, 48, lambda pix, it=it: self._item_icon(it, pix))
+            elif isinstance(pic, tuple):                      # artist: a round picture
+                t = pic[0]
+                it.setIcon(QIcon(round_pix(placeholder(48, "artist"), 48)))
+                if t.art:
+                    self.art.get(t, 48, lambda pix, it=it: self._item_icon(it, round_pix(pix, 48)))
+        n = len(self.lib.liked())
+        add("liked", f"Liked songs\nPlaylist • {n} song{'s' if n != 1 else ''}", liked_tile(48), "playlists")
+        for pid, name, count in self.lib.playlists():
+            songs = self.lib.playlist(pid)[:1]
+            pic = songs[0] if songs else gradient_tile(48, name_colour(name).name(), "#202020", "music")
+            add(f"pl:{pid}", f"{name}\nPlaylist • {count} song{'s' if count != 1 else ''}", pic, "playlists")
+        for key, text, ic in SMART:
+            add("smart:" + key, f"{text}\nMade for you", gradient_tile(48, "#2d6cdf", "#7b2ff7", ic), "playlists")
+        for a in self.followed_artists():
+            nm = a.get("name", "")
+            add("artist:" + nm, f"{nm}\nArtist", (Track("artist", nm, nm, "", "", 0, a.get("art", "")),), "artists")
+        for s in self.followed():
+            add("show:" + s.ref, f"{s.title}\nPodcast • {s.artist or 'Show'}", s, "podcasts")
+        add("downloads", "Downloads\nSaved for offline", gradient_tile(48, "#1e7f5c", "#0b3d2c", "downloads"), "pc")
+        add("files", "Your files\nOn this PC", gradient_tile(48, "#1e3264", "#0d1530", "folder"), "pc")
+        if not self.pl_list.count():
+            it = QListWidgetItem("Nothing here yet.")
+            it.setFlags(Qt.NoItemFlags)
+            self.pl_list.addItem(it)
+        self._select_library()
+        self._mark_playing()
+
+    def _lib_filter(self, key: str) -> None:
+        self.lib_filter = key
+        for k, c in self.lib_chips.items():
+            c.setChecked(k == key)
+        self.refresh_playlists()
+
+    def _dropped(self, key: str, tracks: list) -> None:
+        """Songs dragged onto Liked songs or a playlist in Your Library."""
+        if key == "liked":
+            self._like_many(tracks, True)
+            return
+        pid = int(key[3:])
+        self.lib.add(pid, tracks)
+        self.refresh_playlists()
+        if self.page_key == key:
+            self.go(key)
+        n = len(tracks)
+        self._status(f"Added {n} song{'s' if n != 1 else ''} to “{self.lib.playlist_name(pid)}”.")
 
     def new_playlist(self, tracks: list | None = None) -> None:
         name, ok = QInputDialog.getText(self, "New playlist", "Name:", text="My playlist")
@@ -1982,18 +3133,28 @@ class MusicWindow(QMainWindow):
 
     def _playlist_menu(self, pos) -> None:
         it = self.pl_list.itemAt(pos)
-        if it is None:
+        if it is None or not it.data(Qt.UserRole):
             return
-        pid = it.data(Qt.UserRole)
+        key = it.data(Qt.UserRole)
         m = QMenu(self)
-        m.addAction("Play", lambda: self.play_list(self.lib.playlist(pid), 0))
-        m.addAction("Rename…", lambda: self._rename(pid))
-        m.addAction("Download all for offline",
-                    lambda: self.download([t for t in self.lib.playlist(pid) if t.source in SAVABLE]))
-        m.addAction("Save as a playlist file (.m3u)…", lambda: self.save_m3u(self.lib.playlist_name(pid),
-                                                                              self.lib.playlist(pid)))
-        m.addSeparator()
-        m.addAction("Delete playlist", lambda: self._delete(pid))
+        m.addAction(icon("play", TEXT), "Play", lambda: self.play_key(key))
+        if key.startswith("pl:"):
+            pid = int(key[3:])
+            m.addAction("Rename…", lambda: self._rename(pid))
+            m.addAction("Download all for offline",
+                        lambda: self.download([t for t in self.lib.playlist(pid) if t.source in SAVABLE]))
+            m.addAction("Save as a playlist file (.m3u)…", lambda: self.save_m3u(self.lib.playlist_name(pid),
+                                                                                  self.lib.playlist(pid)))
+            m.addSeparator()
+            m.addAction("Delete playlist", lambda: self._delete(pid))
+        elif key.startswith("artist:"):
+            m.addAction("Unfollow", lambda: self.follow_artist(key[7:]))
+        elif key.startswith("show:"):
+            show = next((t for t in self.followed() if t.ref == key[5:]), None)
+            if show:
+                m.addAction("Unfollow", lambda: (self.lib.set("podcasts", [t.to_dict() for t in self.followed()
+                                                                           if t.ref != show.ref]),
+                                                 self.refresh_playlists()))
         m.exec(self.pl_list.viewport().mapToGlobal(pos))
 
     def _rename(self, pid: int) -> None:
@@ -2301,7 +3462,34 @@ class MusicWindow(QMainWindow):
         from PySide6.QtGui import QDesktopServices
         QDesktopServices.openUrl(QUrl.fromLocalFile(str(path)))
 
+    def resizeEvent(self, e) -> None:
+        super().resizeEvent(e)
+        QTimer.singleShot(0, self._make_room)
+
+    def _make_room(self) -> None:
+        """On narrow windows, fold Your Library and close the side panel so the main view keeps enough room
+        (and open them again when there is room, if you had them open)."""
+        if not hasattr(self, "lib_panel") or self.views.currentWidget() is self.full:
+            return
+        w = self.width()
+        want_fold = bool(self.lib.get("library_folded", False))
+        fold = want_fold or w < 1000
+        if (self.lib_panel.width() < 120) != fold:
+            self.lib_panel.setFixedWidth(76 if fold else 300)
+            self.lib_chips_box.setVisible(not fold)
+            self.lib_add.setVisible(not fold)
+            self.lib_btn.setText("" if fold else "  Your Library")
+            self.pl_list.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff if fold else Qt.ScrollBarAsNeeded)
+        room_for_right = w >= (1100 if fold else 1240)
+        if self.right_mode and not room_for_right:
+            self.right.hide()
+        elif self.right_mode:
+            self.right.show()
+
     def closeEvent(self, e) -> None:
+        app = QApplication.instance()
+        if app is not None:
+            app.removeEventFilter(self)
         if self.mini is not None:
             self.mini.close()
         if self.server is not None:
@@ -2311,7 +3499,6 @@ class MusicWindow(QMainWindow):
         self.jobs.shutdown()
         self.lib.close()
         super().closeEvent(e)
-
 
 def main() -> None:
     app = QApplication(sys.argv)

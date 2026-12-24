@@ -690,3 +690,123 @@ def test_mpris_on_a_real_session_bus():
         else:
             os.environ["DBUS_SESSION_BUS_ADDRESS"] = old
         p.terminate()
+
+
+def test_window_04_streaming_layout(tmp_path, monkeypatch):
+    """0.4: Your Library, back/forward, search as you type, drag to playlists, follow artists, daily mixes,
+    the Now playing panel, full screen, and the window staying inside a small screen after a song starts."""
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    monkeypatch.setenv("HOME", str(tmp_path))
+    from PySide6.QtWidgets import QApplication
+    from future_music.app import Art, MusicWindow
+    from future_music.ui import MIME, TrackList
+    monkeypatch.setattr(Art, "_load", lambda self, src: None)
+    app = QApplication.instance() or QApplication([])
+    lib = Library(tmp_path / "lib.db")
+    lib.set("youtube", True)
+    w = MusicWindow(lib, Online(FakeYDL), Radio(lambda u, p=None: [], base="https://r"),
+                    Lyrics(lambda u, p=None: {"syncedLyrics": "[00:00.50] la\n[00:02.00] da"}), [tmp_path],
+                    Archive(archive_get), Podcasts(pod_get, lambda url: FEED), engines=fake_engines(), mpris=False)
+    w.show()
+
+    def wait(cond, ms=3000):
+        import time
+        end = time.time() + ms / 1000
+        while time.time() < end and not cond():
+            app.processEvents()
+            time.sleep(0.01)
+        return cond()
+
+    # the window keeps to a small screen, also once a song is playing
+    wait(lambda: False, 200)
+    w.showNormal()
+    w.resize(800, 560)
+    wait(lambda: False, 100)
+    assert w.height() == 560
+    w.search("tune")
+    assert wait(lambda: len(w.search_list.tracks) == 3)
+    assert w.top_title.text() == "Tune" and len(w.top_songs.tracks) == 2
+    w.play_list(w.search_list.tracks, 0)
+    assert wait(lambda: w.player.track is not None)
+    wait(lambda: False, 300)
+    assert w.height() <= 560 and w.minimumSizeHint().height() <= 560
+    assert w.lib_panel.width() < 120                    # folded away on a narrow window
+    assert w.context_name == "Search results" and w.npv_context.text() == "Search results"
+    # the playing song is marked in the lists
+    assert w.search_list.current_key == w.player.track.key
+    # back and forward
+    w.go("home")
+    w.go("liked")
+    w.back()
+    assert w.page_key == "home"
+    w.back()
+    assert w.page_key == "search"
+    w.forward()
+    assert w.page_key == "home"
+    # search as you type remembers searches
+    w.search_box.setText("tun")
+    w._typed("tun")
+    assert wait(lambda: "tun" in (lib.get("recent_searches") or []))
+    assert lib.get("recent_searches")[:2] == ["tun", "tune"]
+    w.search("tune")
+    assert wait(lambda: len(w.search_list.tracks) == 3)
+    # drag songs onto a playlist and onto Liked songs
+    pid = lib.new_playlist("Drive")
+    w.refresh_playlists()
+    md = w.search_list.mimeData([w.search_list.topLevelItem(0)])
+    assert md.hasFormat(MIME)
+    import json
+    from future_music.sources import Track
+    dropped = [Track.from_dict(d) for d in json.loads(bytes(md.data(MIME)).decode())]
+    w._dropped(f"pl:{pid}", dropped)
+    assert len(lib.playlist(pid)) == 1
+    w._dropped("liked", dropped)
+    assert lib.is_liked(dropped[0])
+    # heart on a row
+    lst = w.search_list
+    lst.like.emit(lst.tracks[1])
+    assert lib.is_liked(lst.tracks[1])
+    # follow an artist: shows in Your Library
+    w.follow_artist("Artist A")
+    keys = [w.pl_list.item(i).data(0x0100) for i in range(w.pl_list.count())]
+    assert "artist:Artist A" in keys and f"pl:{pid}" in keys and "liked" in keys
+    w._lib_filter("artists")
+    assert [w.pl_list.item(i).data(0x0100) for i in range(w.pl_list.count())] == ["artist:Artist A"]
+    w._lib_filter("")
+    # your mixes, from what you play
+    for t in w.search_list.tracks[:2] * 2:
+        if not t.extra.get("folder"):
+            lib.played(t)
+    for n in range(3):
+        lib.played(T(n))
+    mixes = w.mixes()
+    assert mixes and mixes[0].title == "Your Mix 1"
+    w.open_folder(mixes[0])
+    assert wait(lambda: len(w.pages["folder"].list.tracks) >= 2)
+    # big play button plays the page, and pauses it when it's what is playing
+    w._play_page(w.pages["folder"])
+    assert w.context_key.startswith("folder:")
+    assert w.player.is_playing()
+    w._play_page(w.pages["folder"])
+    assert not w.player.is_playing()
+    # panels, lyrics page, full screen, shortcuts list
+    w.resize(1400, 860)
+    wait(lambda: False, 200)
+    w.show_right("queue")
+    assert w.right_stack.currentIndex() == 1 and w.queue_btn.isChecked()
+    w.show_right("")
+    w.toggle_lyrics()
+    assert w.page_key == "lyrics"
+    w.toggle_lyrics()
+    assert w.page_key != "lyrics"
+    w.enter_full()
+    assert w.views.currentWidget() is w.full and w.full.title.text() == w.player.track.title
+    w.leave_full()
+    assert w.views.currentIndex() == 0
+    vol = w.volume.value()
+    w.toggle_mute()
+    assert w.volume.value() == 0
+    w.toggle_mute()
+    assert w.volume.value() == vol
+    assert all(isinstance(x, TrackList) for x in [w.search_list, w.top_songs])
+    w.close()
