@@ -25,10 +25,10 @@ from PySide6.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QComb
 
 from . import __version__
 from . import look as _look
-from .ai import IDEAS, PlaylistAI, match_local, nice_name, without_ai
+from .ai import IDEAS, PlaylistAI, best_match, match_local, nice_name, without_ai
 from .engine import BANDS, PRESETS, filter_chain, make_engine
 from .icons import icon, pixmap
-from .info import Info, facts, norm, same
+from .info import Info, facts, norm
 from .mpris import Mpris
 from .library import Library, downloads_dir, music_dir
 from .queue import ALL, ONE, OFF, Queue
@@ -3239,11 +3239,12 @@ class MusicWindow(QMainWindow):
             t = match_local(song, pool)
             if t is not None or not yt:
                 return t
+            q = f"{song.get('artist', '')} - {song['title']}".strip(" -")
             try:
-                hits = online.search(f"{song.get('artist', '')} {song['title']}".strip(), limit=5)
+                hits = online.search(q + " audio", limit=8)
             except Exception:
                 return None
-            return next((h for h in hits if same(h.title, song["title"])), hits[0] if hits else None)
+            return best_match(song, hits)
 
         def work():
             model = ai.model()

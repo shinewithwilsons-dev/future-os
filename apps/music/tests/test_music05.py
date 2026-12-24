@@ -126,6 +126,20 @@ def test_ai_uses_the_best_installed_model_and_respects_off():
     assert PlaylistAI(post=post, get=down).model() is None
 
 
+def test_ai_search_matching_skips_wrong_videos():
+    from future_music.ai import best_match
+    want = {"title": "Someone Like You", "artist": "Adele"}
+    hits = [Track("online", "a", "Someone Like U", "Justin Bieber", duration=200),
+            Track("online", "b", "Police Horse Chases After Drug Dealer", "Midwest Safety", duration=724),
+            Track("online", "c", "Someone Like You (Live at the Royal Albert Hall)", "Adele", duration=300),
+            Track("online", "d", "Someone Like You", "Adele", duration=285)]
+    assert best_match(want, hits).ref == "d"
+    assert best_match(want, hits[:3]).ref == "c"            # a live version is still the song
+    assert best_match(want, hits[:2]) is None               # nothing right: skip it
+    assert best_match({"title": "Fix You", "artist": "Coldplay"},
+                      [Track("online", "e", "Fix You 10 hours", "Coldplay", duration=36000)]) is None
+
+
 def test_ai_fallback_and_matching():
     mine = [Track("local", "/1.mp3", "Thunder Road", "Brass Atlas", "Rock Hits"),
             Track("local", "/2.mp3", "Slow Sunday", "Willow Grey", "", extra={"genres": ["folk"]}),

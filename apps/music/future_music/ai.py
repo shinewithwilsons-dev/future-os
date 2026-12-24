@@ -139,6 +139,29 @@ def match_local(song: dict, pool: list[Track]) -> Track | None:
     return None
 
 
+def close(a: str, b: str) -> bool:
+    """Most of the words of b are in a (for titles like "Song (Live at …)" or "Song - Remastered")."""
+    wa, wb = set(norm(a).split()), set(norm(b).split())
+    return bool(wb) and len(wa & wb) >= max(1, round(len(wb) * 0.75))
+
+
+def best_match(song: dict, hits: list[Track]) -> Track | None:
+    """The search result that really is the song: a song's length (1–8 minutes), the right title, and the
+    right artist if we can tell. Anything else (fan uploads with other titles, long mixes, videos that
+    aren't songs) is skipped rather than added."""
+    title, artist = song.get("title", ""), song.get("artist", "")
+    ok = [h for h in hits if not h.extra.get("folder") and not h.extra.get("live")
+          and (not h.duration or 60 <= h.duration <= 480)]
+    for test in (lambda h: h.title.strip().lower() == title.strip().lower() and (not artist or same(h.artist, artist)),
+                 lambda h: same(h.title, title) and (not artist or same(h.artist, artist) or close(h.artist, artist)),
+                 lambda h: same(h.title, title) and artist and norm(artist) in norm(h.title + " " + h.artist),
+                 lambda h: close(h.title, title) and (not artist or close(h.artist + " " + h.title, artist))):
+        found = next((h for h in ok if test(h)), None)
+        if found is not None:
+            return found
+    return None
+
+
 def without_ai(prompt: str, count: int, mine: list[Track]) -> list[Track]:
     """The fallback picker: your songs whose title, artist, album or genre fit the words you typed."""
     words = [w for w in norm(prompt).split() if len(w) > 2 and w not in {
