@@ -3057,7 +3057,8 @@ class MusicWindow(QMainWindow):
         if saved is not None:
             self.artist_info[k] = saved
             cb(saved)
-            return
+            if not (saved.get("partial") and self.lib.info(k, 1) is None):
+                return                   # a day after a busy MusicBrainz, ask again to fill in the rest
         waiting = self._artist_waiting.setdefault(k, [])
         waiting.append(cb)
         if len(waiting) > 1:

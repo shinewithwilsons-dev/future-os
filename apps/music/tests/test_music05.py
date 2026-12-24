@@ -77,6 +77,14 @@ def test_info_tells_offline_from_not_found():
         Info(offline, 0).cover("Aurora Fields", "Night Shapes")
     assert Info(lambda u, p=None: {}, 0).artist("Nobody") == {}
 
+    def mb_busy(url, params=None):
+        if "musicbrainz" in url:
+            import urllib.error
+            raise urllib.error.HTTPError(url, 503, "busy", {}, None)
+        return info_get(url, params)
+    inf = Info(mb_busy, 0).artist("Aurora Fields")
+    assert inf["partial"] and inf["picture"] and "from" not in inf      # kept, but asked again later
+
 
 def test_covers_from_deezer_then_itunes():
     i = Info(info_get, 0)

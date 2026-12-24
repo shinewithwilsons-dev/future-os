@@ -17,7 +17,9 @@ import urllib.request
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
-UA = "FutureMusic/0.1 (+https://github.com/shinewithwilsons-dev/future-os)"
+from . import __version__
+
+UA = f"FutureMusic/{__version__} ( https://github.com/shinewithwilsons-dev/future-os )"   # the form MusicBrainz asks for
 TIMEOUT = 15
 AUDIO_EXT = {".mp3", ".m4a", ".aac", ".flac", ".ogg", ".oga", ".opus", ".wav", ".wma", ".alac", ".aiff", ".aif"}
 

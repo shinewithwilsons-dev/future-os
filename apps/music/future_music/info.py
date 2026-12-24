@@ -15,7 +15,19 @@ import time
 import urllib.error
 import urllib.parse
 
-from .sources import _get_json
+
+INFO_TIMEOUT = 8      # seconds: these are extras, so never wait long for them
+
+
+def _get_quick(url: str, params: dict | None = None):
+    import json
+    import urllib.request
+    from .sources import UA
+    if params:
+        url += ("&" if "?" in url else "?") + urllib.parse.urlencode(params)
+    req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": "application/json"})
+    with urllib.request.urlopen(req, timeout=INFO_TIMEOUT) as r:
+        return json.loads(r.read().decode("utf-8"))
 
 MUSIC_WORDS = re.compile(r"\b(band|singer|musician|rapper|group|dj|producer|songwriter|duo|trio|composer|"
                          r"artist|vocalist|guitarist|pianist|drummer|orchestra|ensemble|music|hip hop|rock|pop|"
@@ -57,7 +69,7 @@ class Info:
     MB = "https://musicbrainz.org/ws/2"
     ITUNES = "https://itunes.apple.com/search"
 
-    def __init__(self, get=_get_json, pause: float = 1.1) -> None:
+    def __init__(self, get=_get_quick, pause: float = 1.1) -> None:
         self.get = get
         self.pause = pause                  # MusicBrainz allows one request a second
         self._mb_lock = threading.Lock()
@@ -74,7 +86,7 @@ class Info:
         try:
             return self.get(url, params)
         except urllib.error.HTTPError as e:
-            if e.code not in (429, 503) or not self.pause:
+            if e.code != 429 or not self.pause or url.startswith(self.MB):   # MusicBrainz 503: try another day
                 raise
             time.sleep(2 * self.pause)
             return self.get(url, params)
@@ -108,7 +120,7 @@ class Info:
         d = self._try(f"{self.DEEZER}/search/artist", {"q": name, "limit": 5}, tried)
         hit = best(d.get("data"), name)
         if hit:
-            out["picture"] = hit.get("picture_xl") or hit.get("picture_big") or ""
+            out["picture"] = hit.get("picture_big") or hit.get("picture_xl") or ""
             if hit.get("nb_fan"):
                 out["fans"] = int(hit["nb_fan"])
             if hit.get("nb_album"):
@@ -121,7 +133,11 @@ class Info:
                 out["description"] = w["description"]
             if not out.get("picture") and w.get("picture"):
                 out["picture"] = w["picture"]
-        m = self._try(f"{self.MB}/artist", {"query": f'artist:"{name}"', "fmt": "json", "limit": 3}, tried)
+        mb_tried: list = []
+        m = self._try(f"{self.MB}/artist", {"query": f'artist:"{name}"', "fmt": "json", "limit": 3}, mb_tried)
+        tried += mb_tried
+        if mb_tried and not mb_tried[0]:
+            out["partial"] = True            # MusicBrainz was busy: the app asks again after a day
         mb = best(m.get("artists"), name)
         if mb:
             area = (mb.get("area") or {}).get("name") or mb.get("country") or ""
@@ -153,7 +169,7 @@ class Info:
                 continue
             return {"bio": s["extract"].strip(),
                     "description": s.get("description") or "",
-                    "picture": ((s.get("originalimage") or s.get("thumbnail") or {}).get("source") or ""),
+                    "picture": ((s.get("thumbnail") or s.get("originalimage") or {}).get("source") or ""),
                     "link": ((s.get("content_urls") or {}).get("desktop") or {}).get("page")
                             or f"https://en.wikipedia.org/wiki/{urllib.parse.quote(s.get('title', name).replace(' ', '_'))}"}
         return {}
@@ -168,14 +184,14 @@ class Info:
             d = self._try(f"{self.DEEZER}/search/album", {"q": f"{artist} {album}", "limit": 10}, tried)
             for a in d.get("data") or []:
                 if same((a.get("artist") or {}).get("name", ""), artist) and same(a.get("title", ""), album):
-                    return {"art": a.get("cover_xl") or a.get("cover_big") or "", "album": a.get("title", "")}
+                    return {"art": a.get("cover_big") or a.get("cover_xl") or "", "album": a.get("title", "")}
         else:
             d = self._try(f"{self.DEEZER}/search", {"q": f"{artist} {title}", "limit": 10}, tried)
             for s in d.get("data") or []:
                 al = s.get("album") or {}
                 if same((s.get("artist") or {}).get("name", ""), artist) and same(s.get("title", ""), title) \
-                        and al.get("cover_xl"):
-                    return {"art": al["cover_xl"], "album": al.get("title", "")}
+                        and (al.get("cover_big") or al.get("cover_xl")):
+                    return {"art": al.get("cover_big") or al["cover_xl"], "album": al.get("title", "")}
         it = self._try(self.ITUNES, {"term": f"{artist} {album or title}", "media": "music",
                                      "entity": "album" if album else "song", "limit": 5}, tried)
         for r in it.get("results") or []:
