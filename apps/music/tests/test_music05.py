@@ -56,14 +56,14 @@ def info_get(url, params=None):
 
 
 def test_artist_info_from_free_sources():
-    inf = Info(info_get).artist("Aurora Fields")
+    inf = Info(info_get, 0).artist("Aurora Fields")
     assert inf["picture"] == "https://pics/aurora.jpg"         # the exact name, not the tribute act
     assert inf["fans"] == 2_340_000 and inf["bio"].startswith("Aurora Fields are")
     assert inf["link"].endswith("Aurora_Fields_(band)")
     assert inf["from"] == "Leeds" and inf["since"] == 2009 and inf["genres"] == ["indie rock", "dream pop"]
     assert facts(inf) == "Band from Leeds, since 2009 · indie rock, dream pop · 2.3M fans"
     # a Wikipedia page that isn't about music is ignored
-    assert Info(info_get).wiki("Golden Hour") == {}
+    assert Info(info_get, 0).wiki("Golden Hour") == {}
     assert short_number(950) == "950" and short_number(12_500) == "12.5K"
     assert same("Aurora Fields (feat. Mara)", "aurora fields") and not same("Aurora", "Borealis")
 
@@ -72,14 +72,14 @@ def test_info_tells_offline_from_not_found():
     def offline(url, params=None):
         raise OSError("no network")
     with pytest.raises(ConnectionError):
-        Info(offline).artist("Aurora Fields")
+        Info(offline, 0).artist("Aurora Fields")
     with pytest.raises(ConnectionError):
-        Info(offline).cover("Aurora Fields", "Night Shapes")
-    assert Info(lambda u, p=None: {}).artist("Nobody") == {}
+        Info(offline, 0).cover("Aurora Fields", "Night Shapes")
+    assert Info(lambda u, p=None: {}, 0).artist("Nobody") == {}
 
 
 def test_covers_from_deezer_then_itunes():
-    i = Info(info_get)
+    i = Info(info_get, 0)
     assert i.cover("Aurora Fields", "Night Shapes")["art"] == "https://covers/night-shapes.jpg"
     assert i.cover("Aurora Fields", title="Northern Lights") == {"art": "https://covers/night-shapes.jpg",
                                                                   "album": "Night Shapes"}
@@ -168,7 +168,7 @@ def test_window_05_pictures_info_and_ai_playlists(tmp_path, monkeypatch):
     lib.set("youtube", True)
     w = MusicWindow(lib, Online(FakeYDL), Radio(lambda u, p=None: [], base="https://r"),
                     Lyrics(lambda u, p=None: {}), [tmp_path], Archive(archive_get), Podcasts(pod_get, lambda url: FEED),
-                    engines=fake_engines(), mpris=False, info=Info(info_get), ai=FakeAI())
+                    engines=fake_engines(), mpris=False, info=Info(info_get, 0), ai=FakeAI())
     w.show()
 
     def wait(cond, ms=3000):

@@ -10,6 +10,9 @@ Only the artist, album or song name is sent. Answers are cached by the app, so e
 from __future__ import annotations
 
 import re
+import threading
+import time
+import urllib.error
 import urllib.parse
 
 from .sources import _get_json
@@ -17,6 +20,11 @@ from .sources import _get_json
 MUSIC_WORDS = re.compile(r"\b(band|singer|musician|rapper|group|dj|producer|songwriter|duo|trio|composer|"
                          r"artist|vocalist|guitarist|pianist|drummer|orchestra|ensemble|music|hip hop|rock|pop|"
                          r"choir|quartet|record)\b", re.I)
+
+
+NOT_GENRES = {"seen live", "british", "english", "american", "uk", "usa", "french", "german", "canadian", "australian",
+              "irish", "scottish", "welsh", "swedish", "dutch", "singer", "female vocalists", "male vocalists",
+              "vocalist", "composer", "producer", "favorites", "favourites", "00s", "the netherlands"}
 
 
 def norm(s: str) -> str:
@@ -49,15 +57,36 @@ class Info:
     MB = "https://musicbrainz.org/ws/2"
     ITUNES = "https://itunes.apple.com/search"
 
-    def __init__(self, get=_get_json) -> None:
+    def __init__(self, get=_get_json, pause: float = 1.1) -> None:
         self.get = get
+        self.pause = pause                  # MusicBrainz allows one request a second
+        self._mb_lock = threading.Lock()
+        self._mb_last = 0.0
+
+    def _ask(self, url: str, params: dict | None):
+        """One request, waiting and trying once more if a site says it's busy (429/503)."""
+        if url.startswith(self.MB):
+            with self._mb_lock:
+                wait = self._mb_last + self.pause - time.monotonic()
+                if wait > 0:
+                    time.sleep(wait)
+                self._mb_last = time.monotonic()
+        try:
+            return self.get(url, params)
+        except urllib.error.HTTPError as e:
+            if e.code not in (429, 503) or not self.pause:
+                raise
+            time.sleep(2 * self.pause)
+            return self.get(url, params)
 
     def _try(self, url: str, params: dict | None = None, tried: list | None = None):
         """The answer, or {} if that site failed. tried collects True/False per call, so callers can tell
         "nothing found" (save it) from "no internet" (try again later)."""
         try:
-            res = self.get(url, params) or {}
+            res = self._ask(url, params) or {}
             ok = True
+        except urllib.error.HTTPError as e:
+            res, ok = {}, e.code == 404         # "no such page" is an answer, not a failure
         except Exception:
             res, ok = {}, False
         if tried is not None:
@@ -104,7 +133,8 @@ class Info:
             if mb.get("type"):
                 out["type"] = mb["type"]            # Person, Group, Orchestra…
             tags = sorted(mb.get("tags") or [], key=lambda t: -int(t.get("count") or 0))
-            genres = [t["name"] for t in tags if t.get("name") and int(t.get("count") or 0) > 0][:4]
+            genres = [t["name"] for t in tags if t.get("name") and int(t.get("count") or 0) > 0
+                      and t["name"].lower() not in NOT_GENRES][:4]
             if genres:
                 out["genres"] = genres
         self._offline(tried)
@@ -114,7 +144,7 @@ class Info:
 
     def wiki(self, name: str, tried: list | None = None) -> dict:
         """A short biography from Wikipedia, only if the article is about a musician or band."""
-        for title in (f"{name} (band)", f"{name} (musician)", f"{name} (singer)", f"{name} (rapper)", name):
+        for title in (name, f"{name} (band)", f"{name} (musician)", f"{name} (singer)"):
             s = self._try(self.WIKI + urllib.parse.quote(title.replace(" ", "_"), safe=""), None, tried)
             if not s or s.get("type") == "disambiguation" or not s.get("extract"):
                 continue
@@ -135,13 +165,12 @@ class Info:
             return {}
         tried: list = []
         if album:
-            q = f'artist:"{artist}" album:"{album}"'
-            d = self._try(f"{self.DEEZER}/search/album", {"q": q, "limit": 5}, tried)
+            d = self._try(f"{self.DEEZER}/search/album", {"q": f"{artist} {album}", "limit": 10}, tried)
             for a in d.get("data") or []:
                 if same((a.get("artist") or {}).get("name", ""), artist) and same(a.get("title", ""), album):
                     return {"art": a.get("cover_xl") or a.get("cover_big") or "", "album": a.get("title", "")}
         else:
-            d = self._try(f"{self.DEEZER}/search", {"q": f'artist:"{artist}" track:"{title}"', "limit": 5}, tried)
+            d = self._try(f"{self.DEEZER}/search", {"q": f"{artist} {title}", "limit": 10}, tried)
             for s in d.get("data") or []:
                 al = s.get("album") or {}
                 if same((s.get("artist") or {}).get("name", ""), artist) and same(s.get("title", ""), title) \
